@@ -9,6 +9,7 @@ public class Client extends JFrame {
     private GamePanel gamePanel;
     private MainMenuPanel mainMenuPanel;
     private Thread receiverThread;
+    private String playerName;
 
     public Client() {
         setTitle("PvP Fighting Game");
@@ -20,11 +21,12 @@ public class Client extends JFrame {
         mainMenuPanel = new MainMenuPanel(this);
         add(mainMenuPanel);
 
-        setLocationRelativeTo(null); // วางหน้าต่างกลางจอ
+        setLocationRelativeTo(null);
         setVisible(true);
     }
 
     public void connectToServer(String name) {
+        this.playerName = name;
         try {
             System.out.println("Connecting to server...");
             socket = new Socket("localhost", 12345);
@@ -32,13 +34,17 @@ public class Client extends JFrame {
             in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
 
             System.out.println("Connected! Sending name: " + name);
-            out.println(name); // ส่งชื่อไป server
+            out.println(name);
             System.out.println("Name sent to server");
 
             // เปลี่ยนจาก MainMenu ไป GamePanel
             remove(mainMenuPanel);
             gamePanel = new GamePanel();
-            gamePanel.setClient(this); // ส่ง reference ของ Client ไปให้ GamePanel
+            gamePanel.setClient(this);
+            
+            // สร้างตัวละครของเรา
+            gamePanel.setLocalPlayer(name, "assets/player/1.png");
+            
             add(gamePanel);
             revalidate();
             repaint();
@@ -59,7 +65,6 @@ public class Client extends JFrame {
                         }
                     }
                 } catch (SocketException e) {
-                    // Socket ถูกปิดแล้ว - ไม่ต้องแสดง error
                     System.out.println("Socket closed - stopping receiver thread");
                 } catch (IOException e) {
                     if (!socket.isClosed()) {
@@ -76,9 +81,15 @@ public class Client extends JFrame {
                 JOptionPane.ERROR_MESSAGE);
         }
     }
+    
+    // Method ใหม่: ส่งข้อมูลไปยัง server
+    public void sendMessage(String message) {
+        if (out != null && !socket.isClosed()) {
+            out.println(message);
+        }
+    }
 
     public void backToMainMenu() {
-        // ตัดการเชื่อมต่อกับ server
         try {
             System.out.println("Disconnecting from server...");
             
@@ -92,11 +103,10 @@ public class Client extends JFrame {
                 socket.close();
             }
             
-            // รอให้ receiver thread หยุดทำงาน
             if (receiverThread != null && receiverThread.isAlive()) {
                 receiverThread.interrupt();
                 try {
-                    receiverThread.join(1000); // รอสูงสุด 1 วินาที
+                    receiverThread.join(1000);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
@@ -107,7 +117,6 @@ public class Client extends JFrame {
             System.err.println("Error while disconnecting: " + e.getMessage());
         }
 
-        // กลับไปหน้า Main Menu
         remove(gamePanel);
         mainMenuPanel = new MainMenuPanel(this);
         add(mainMenuPanel);
