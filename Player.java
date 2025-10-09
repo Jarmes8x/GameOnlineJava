@@ -14,7 +14,7 @@ public class Player {
     private BufferedImage[] walkFrames;
     private int currentFrame = 0;
     private int animationCounter = 0;
-    private final int ANIMATION_SPEED = 8; // ยิ่งน้อยยิ่งเร็ว
+    private final int ANIMATION_SPEED = 6; // ลดลงให้เดินเร็วขึ้น
     private final int FRAME_COUNT = 6;
     
     // ตัวแปรสำหรับควบคุมการเคลื่อนที่
@@ -24,19 +24,37 @@ public class Player {
     private boolean movingUp = false;
     private boolean movingDown = false;
     
-    // ขนาดของ player (ลดลงให้พอดีกับเกม)
-    private int width = 48;  // เปลี่ยนจาก 64 เป็น 48
-    private int height = 48; // เปลี่ยนจาก 64 เป็น 48
+    // ขนาดของ player
+    private int width = 48;
+    private int height = 48;
     
-    // ขนาดของแต่ละ sprite ใน sprite sheet
-    private int spriteWidth = 16;  // ปรับตามขนาดจริงของ sprite
-    private int spriteHeight = 16;
+    // **NEW: Smooth interpolation สำหรับ other players**
+    private int targetX, targetY; // ตำแหน่งเป้าหมายจาก server
+    private float smoothX, smoothY; // ตำแหน่งจริงที่แสดง (smooth)
+    private final float LERP_SPEED = 0.3f; // ความเร็วในการ interpolate (0.0-1.0)
+    
+    // **NEW: ระบุว่าเป็น local player หรือไม่**
+    private boolean isLocalPlayer = false;
+    
+    // **NEW: เก็บทิศทางที่หันหน้า**
+    private boolean facingLeft = false;
 
     public Player(String name, String spritePath) {
+        this(name, spritePath, false);
+    }
+    
+    public Player(String name, String spritePath, boolean isLocalPlayer) {
         this.name = name;
         this.x = 100;
-        this.y = 400;  // เปลี่ยนจาก 300 เป็น 400 (ให้อยู่ต่ำกว่าเดิม)
+        this.y = 400;
         this.hp = 100;
+        this.isLocalPlayer = isLocalPlayer;
+        
+        // Initialize smooth position
+        this.targetX = this.x;
+        this.targetY = this.y;
+        this.smoothX = this.x;
+        this.smoothY = this.y;
         
         loadSpriteSheet(spritePath);
     }
@@ -46,7 +64,6 @@ public class Player {
             spriteSheet = ImageIO.read(new File(path));
             walkFrames = new BufferedImage[FRAME_COUNT];
             
-            // ตัด sprite sheet เป็นแต่ละเฟรม
             int frameWidth = spriteSheet.getWidth() / FRAME_COUNT;
             int frameHeight = spriteSheet.getHeight();
             
@@ -60,30 +77,104 @@ public class Player {
         } catch (IOException e) {
             System.err.println("Cannot load sprite: " + path);
             e.printStackTrace();
-            // สร้างเฟรมว่างถ้าโหลดไม่สำเร็จ
             walkFrames = new BufferedImage[FRAME_COUNT];
         }
     }
 
+    // **NEW: Method สำหรับ sync จาก server (สำหรับทุกคน)**
+    public void syncFromServer(int x, int y, int hp) {
+        this.hp = hp;
+        
+        if (isLocalPlayer) {
+            // Local player: ใช้ตำแหน่งจาก server โดยตรง (server reconciliation)
+            this.x = x;
+            this.y = y;
+            this.smoothX = x;
+            this.smoothY = y;
+        } else {
+            // Other players: ใช้ interpolation เพื่อให้เคลื่อนที่ smooth
+            this.targetX = x;
+            this.targetY = y;
+            
+            // ตรวจสอบทิศทางการเคลื่อนที่
+            if (x < this.x - 2) {
+                facingLeft = true;
+                movingLeft = true;
+                movingRight = false;
+            } else if (x > this.x + 2) {
+                facingLeft = false;
+                movingRight = true;
+                movingLeft = false;
+            } else {
+                movingLeft = false;
+                movingRight = false;
+            }
+            
+            if (y < this.y - 2) {
+                movingUp = true;
+                movingDown = false;
+            } else if (y > this.y + 2) {
+                movingDown = true;
+                movingUp = false;
+            } else {
+                movingUp = false;
+                movingDown = false;
+            }
+        }
+    }
+    
+    // **NEW: Method สำหรับอัพเดท animation (เรียกทุกเฟรม)**
+    public void updateAnimation() {
+        if (!isLocalPlayer) {
+            // Smooth interpolation สำหรับ other players
+            smoothX += (targetX - smoothX) * LERP_SPEED;
+            smoothY += (targetY - smoothY) * LERP_SPEED;
+            
+            // อัพเดทตำแหน่งจริง
+            this.x = Math.round(smoothX);
+            this.y = Math.round(smoothY);
+        }
+        
+        // อัพเดท animation frame
+        if (isMoving()) {
+            animationCounter++;
+            if (animationCounter >= ANIMATION_SPEED) {
+                animationCounter = 0;
+                currentFrame = (currentFrame + 1) % FRAME_COUNT;
+            }
+        } else {
+            // เมื่อหยุดเดิน ให้แสดง idle frame (frame 0) แต่ยังคงทิศทาง
+            animationCounter = 0;
+            if (currentFrame != 0) {
+                currentFrame = 0; // กลับไป idle frame
+            }
+            // facingLeft จะถูกเก็บไว้ ไม่รีเซ็ต
+        }
+    }
+    
+    // Method เดิม - ใช้สำหรับ update ตำแหน่งโดยตรง
     public void update(int x, int y, int hp) {
         this.x = x;
         this.y = y;
         this.hp = hp;
-        
-        // รีเซ็ต animation counter เพื่อให้ sync กับการเคลื่อนที่
-        if (this.x != x || this.y != y) {
-            animationCounter = 0;
-        }
+        this.smoothX = x;
+        this.smoothY = y;
     }
     
+    // **MODIFIED: ใช้สำหรับ local player เท่านั้น**
     public void updateMovement(int screenWidth, int screenHeight) {
-        boolean wasMoving = isMoving();
+        if (!isLocalPlayer) return;
+        
+        int oldX = x;
+        int oldY = y;
         
         if (movingLeft) {
             x -= speed;
+            facingLeft = true;
         }
         if (movingRight) {
             x += speed;
+            facingLeft = false;
         }
         if (movingUp) {
             y -= speed;
@@ -96,7 +187,11 @@ public class Player {
         x = Math.max(0, Math.min(x, screenWidth - width));
         y = Math.max(0, Math.min(y, screenHeight - height));
         
-        // อัพเดท animation ถ้ากำลังเดิน
+        // อัพเดท smooth position
+        smoothX = x;
+        smoothY = y;
+        
+        // อัพเดท animation frame
         if (isMoving()) {
             animationCounter++;
             if (animationCounter >= ANIMATION_SPEED) {
@@ -104,17 +199,19 @@ public class Player {
                 currentFrame = (currentFrame + 1) % FRAME_COUNT;
             }
         } else {
-            // ถ้าหยุดเดิน ให้คง frame ล่าสุดไว้ (ไม่รีเซ็ต)
             animationCounter = 0;
+            currentFrame = 0;
         }
     }
     
     public void setMovingLeft(boolean moving) {
         this.movingLeft = moving;
+        if (moving && isLocalPlayer) facingLeft = true;
     }
     
     public void setMovingRight(boolean moving) {
         this.movingRight = moving;
+        if (moving && isLocalPlayer) facingLeft = false;
     }
     
     public void setMovingUp(boolean moving) {
@@ -137,12 +234,16 @@ public class Player {
         if (movingDown) data.append("D");
         return data.toString();
     }
+    
+    public void setLocalPlayer(boolean local) {
+        this.isLocalPlayer = local;
+    }
 
     public void draw(Graphics g) {
         // วาดตัวละครด้วย animation
         if (walkFrames != null && walkFrames[currentFrame] != null) {
-            // ถ้าเดินซ้าย ให้กลับภาพ
-            if (movingLeft && !movingRight) {
+            // Flip sprite ตามทิศทางที่หันหน้า (ใช้ facingLeft แทน movingLeft)
+            if (facingLeft) {
                 g.drawImage(walkFrames[currentFrame], 
                     x + width, y, -width, height, null); // flip horizontal
             } else {
@@ -151,16 +252,20 @@ public class Player {
             }
         } else {
             // ถ้าไม่มีรูป ใช้สี่เหลี่ยมแทน
-            g.setColor(Color.GREEN);
+            g.setColor(isLocalPlayer ? Color.GREEN : Color.BLUE);
             g.fillRect(x, y, width, height);
         }
         
         // วาด HP bar (พื้นหลังดำ)
         g.setColor(Color.BLACK);
-        g.fillRect(x - 2, y - 12, hp + 4, 9);
+        g.fillRect(x - 2, y - 12, 104, 9);
         
-        // วาด HP bar (แดง)
-        g.setColor(Color.RED);
+        // วาด HP bar (แดงเป็นพื้นหลัง)
+        g.setColor(Color.DARK_GRAY);
+        g.fillRect(x, y - 10, 100, 5);
+        
+        // วาด HP bar (เขียวตาม HP ที่เหลือ)
+        g.setColor(hp > 30 ? Color.GREEN : (hp > 15 ? Color.YELLOW : Color.RED));
         g.fillRect(x, y - 10, hp, 5);
         
         // วาดชื่อ
@@ -170,10 +275,11 @@ public class Player {
         int nameWidth = fm.stringWidth(name);
         g.drawString(name, x + (width - nameWidth) / 2, y - 15);
         
-        // แสดงเฟรมปัจจุบัน (debug)
-        g.setColor(Color.YELLOW);
-        g.setFont(new Font("Arial", Font.PLAIN, 10));
-        g.drawString("Frame: " + currentFrame, x, y + height + 12);
+        // แสดงสถานะ local player (debug)
+        if (isLocalPlayer) {
+            g.setColor(Color.YELLOW);
+            g.fillOval(x + width/2 - 3, y - 25, 6, 6);
+        }
     }
     
     // Getters
@@ -182,4 +288,5 @@ public class Player {
     public int getHp() { return hp; }
     public String getName() { return name; }
     public int getCurrentFrame() { return currentFrame; }
+    public boolean isLocalPlayer() { return isLocalPlayer; }
 }

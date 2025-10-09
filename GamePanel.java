@@ -17,7 +17,13 @@ public class GamePanel extends JPanel implements KeyListener {
     
     // Game loop
     private Timer gameTimer;
+    private Timer networkTimer; // Timer สำหรับส่งข้อมูลไป server
     private final int FPS = 60;
+    private final int NETWORK_UPDATE_RATE = 50; // ส่งข้อมูลทุก 50ms (20 times/sec)
+    
+    // เก็บตำแหน่งล่าสุดที่ส่งไป server เพื่อไม่ให้ส่งซ้ำ
+    private int lastSentX = -1;
+    private int lastSentY = -1;
     
     public GamePanel() {
         // โหลดรูป background.png
@@ -32,7 +38,7 @@ public class GamePanel extends JPanel implements KeyListener {
         requestFocusInWindow();
         addKeyListener(this);
         
-        // สร้าง game loop (60 FPS)
+        // สร้าง game loop (60 FPS) - สำหรับ update + render
         gameTimer = new Timer(1000 / FPS, new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
@@ -41,6 +47,15 @@ public class GamePanel extends JPanel implements KeyListener {
             }
         });
         gameTimer.start();
+        
+        // สร้าง network timer (20 updates/sec) - ส่งข้อมูลไป server
+        networkTimer = new Timer(NETWORK_UPDATE_RATE, new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                sendMovementToServer();
+            }
+        });
+        networkTimer.start();
     }
 
     public void setClient(Client client) {
@@ -64,6 +79,7 @@ public class GamePanel extends JPanel implements KeyListener {
             
             if (confirm == JOptionPane.YES_OPTION) {
                 gameTimer.stop();
+                networkTimer.stop();
                 client.backToMainMenu();
             }
         });
@@ -72,28 +88,37 @@ public class GamePanel extends JPanel implements KeyListener {
     }
     
     public void setLocalPlayer(String name, String spritePath) {
-        localPlayer = new Player(name, spritePath);
-        requestFocusInWindow(); // ให้แน่ใจว่ารับ keyboard input ได้
+        localPlayer = new Player(name, spritePath, true); // true = local player
+        requestFocusInWindow();
     }
     
     private void updateGame() {
         if (localPlayer != null) {
-            // อัพเดทการเคลื่อนที่ของตัวเอง
+            // อัพเดทการเคลื่อนที่ของตัวเอง (local prediction)
             localPlayer.updateMovement(getWidth(), getHeight());
-            
-            // ส่งข้อมูลตำแหน่งไปยัง server เสมอ (ทุกเฟรม)
-            if (client != null) {
-                sendMovementToServer();
-            }
+        }
+        
+        // อัพเดท animation ของผู้เล่นคนอื่นๆ
+        for (Player player : otherPlayers.values()) {
+            // Smooth interpolation สำหรับผู้เล่นคนอื่น
+            player.updateAnimation();
         }
     }
     
     private void sendMovementToServer() {
         if (client != null && localPlayer != null) {
-            String message = "MOVE:" + localPlayer.getX() + ":" + 
-                           localPlayer.getY() + ":" + 
-                           localPlayer.getMovementData();
-            client.sendMessage(message);
+            int currentX = localPlayer.getX();
+            int currentY = localPlayer.getY();
+            
+            // ส่งข้อมูลก็ต่อเมื่อมีการเคลื่อนที่จริงๆ หรือกำลังเคลื่อนที่
+            if (currentX != lastSentX || currentY != lastSentY || localPlayer.isMoving()) {
+                String message = "MOVE:" + currentX + ":" + currentY + ":" + 
+                               localPlayer.getMovementData();
+                client.sendMessage(message);
+                
+                lastSentX = currentX;
+                lastSentY = currentY;
+            }
         }
     }
 
@@ -144,17 +169,19 @@ public class GamePanel extends JPanel implements KeyListener {
                         
                         activePlayers.add(playerName);
                         
-                        // ถ้าเป็นตัวเรา ไม่ต้องอัพเดทจาก server (ใช้ local position)
+                        // **FIX: ใช้ข้อมูลจาก server สำหรับทุกคน (รวมตัวเอง)**
                         if (localPlayer != null && playerName.equals(localPlayer.getName())) {
-                            localPlayer.hp = hp; // แต่อัพเดท HP
+                            // อัพเดทข้อมูลจาก server (server reconciliation)
+                            localPlayer.syncFromServer(x, y, hp);
                         } else {
                             // ถ้าเป็นคนอื่น ให้อัพเดทหรือสร้างใหม่
                             if (!otherPlayers.containsKey(playerName)) {
-                                otherPlayers.put(playerName, 
-                                    new Player(playerName, "assets/player/2.png"));
+                                Player newPlayer = new Player(playerName, "assets/player/2.png", false);
+                                otherPlayers.put(playerName, newPlayer);
                                 System.out.println("New player joined: " + playerName);
                             }
-                            otherPlayers.get(playerName).update(x, y, hp);
+                            // ใช้ syncFromServer แทน update เพื่อให้ smooth
+                            otherPlayers.get(playerName).syncFromServer(x, y, hp);
                         }
                     } catch (NumberFormatException e) {
                         System.err.println("Error parsing state: " + message);
