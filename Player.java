@@ -35,6 +35,9 @@ public class Player {
     private float smoothX, smoothY;
     private final float LERP_SPEED = 0.3f;
 
+    // ✅ ระบบดาบ
+    private boolean hasSword = false;
+
     public Player(String name, String spriteBasePath) {
         this(name, spriteBasePath, false);
     }
@@ -54,7 +57,6 @@ public class Player {
         loadFrames(spriteBasePath);
     }
 
-    /** โหลด 1–6.png */
     private void loadFrames(String basePath) {
         try {
             walkFrames = new BufferedImage[6];
@@ -75,8 +77,9 @@ public class Player {
     }
 
     // sync จาก server
-    public void syncFromServer(int x, int y, int hp) {
+    public void syncFromServer(int x, int y, int hp, boolean hasSword) {
         this.hp = hp;
+        this.hasSword = hasSword;
         if (!isLocalPlayer) {
             this.targetX = x;
             this.targetY = y;
@@ -164,7 +167,6 @@ public class Player {
         switch (facing) {
             case LEFT:
                 if (isMoving()) {
-                    // เดินซ้าย → 3 (index2) ↔ 6 (index5)
                     frame = (currentFrame % 2 == 0) ? walkFrames[2] : walkFrames[5];
                 } else {
                     frame = walkFrames[2];
@@ -172,7 +174,6 @@ public class Player {
                 break;
             case RIGHT:
                 if (isMoving()) {
-                    // เดินขวา → loop 4 (index3) + 2 (index1) ให้ขยับ
                     frame = (currentFrame % 2 == 0) ? walkFrames[3] : walkFrames[1];
                 } else {
                     frame = walkFrames[3];
@@ -180,7 +181,6 @@ public class Player {
                 break;
             case DOWN:
                 if (isMoving()) {
-                    // เดินลง → 1 (index0) ↔ 2 (index1)
                     frame = (currentFrame % 2 == 0) ? walkFrames[0] : walkFrames[1];
                 } else {
                     frame = walkFrames[0];
@@ -188,7 +188,6 @@ public class Player {
                 break;
             case UP:
                 if (isMoving()) {
-                    // เดินขึ้นมีเฟรมเดียว → 5 (index4)
                     frame = walkFrames[4];
                 } else {
                     frame = walkFrames[4];
@@ -206,6 +205,23 @@ public class Player {
             g.fillRect(x, y, drawWidth, drawHeight);
         }
 
+        // ✅ วาดดาบในมือ
+        if (hasSword) {
+            g.setColor(new Color(255, 215, 0));
+            int swordX = 0, swordY = 0;
+            switch (facing) {
+                case RIGHT -> { swordX = x + drawWidth; swordY = y + drawHeight / 2; }
+                case LEFT -> { swordX = x - 25; swordY = y + drawHeight / 2; }
+                case UP -> { swordX = x + drawWidth / 2; swordY = y - 25; }
+                case DOWN -> { swordX = x + drawWidth / 2; swordY = y + drawHeight; }
+            }
+            g.fillRect(swordX, swordY, 5, 25);
+            
+            // ปลายดาบ
+            g.setColor(Color.ORANGE);
+            g.fillRect(swordX, swordY, 5, 8);
+        }
+
         // HP bar
         g.setColor(Color.BLACK);
         g.fillRect(x - 2, y - 12, 104, 9);
@@ -220,6 +236,15 @@ public class Player {
         FontMetrics fm = g.getFontMetrics();
         int nameWidth = fm.stringWidth(name);
         g.drawString(name, x + (drawWidth - nameWidth) / 2, y - 15);
+    }
+
+    // ✅ sword methods
+    public void pickupSword() {
+        hasSword = true;
+    }
+
+    public boolean hasSword() {
+        return hasSword;
     }
 
     // getters

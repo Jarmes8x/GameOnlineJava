@@ -17,12 +17,14 @@ public class GamePanel extends JPanel implements KeyListener {
 
     private int lastSentX = -1, lastSentY = -1;
 
-    // ✅ กำหนดขอบพื้น (ปรับตาม background ของคุณ)
     private final int groundTopY = 200;
     private final int groundBottomY = 520;
 
+    // ✅ ระบบดาบ
+    private Sword sword;
+    private boolean swordPickedUp = false;
+
     public GamePanel() {
-        // โหลดรูป background จาก resources
         var url = getClass().getResource("/assets/background.png");
         if (url != null) {
             background = new ImageIcon(url).getImage();
@@ -34,6 +36,9 @@ public class GamePanel extends JPanel implements KeyListener {
         setLayout(null);
 
         otherPlayers = new HashMap<>();
+
+        // ✅ สร้างดาบที่ตำแหน่งกลางพื้น
+        sword = new Sword(380, 350);
 
         setFocusable(true);
         requestFocusInWindow();
@@ -78,10 +83,15 @@ public class GamePanel extends JPanel implements KeyListener {
     private void updateGame() {
         if (localPlayer != null) {
             localPlayer.updateMovement(getWidth(), getHeight());
-
-            // ✅ บังคับให้ชนขอบพื้น
             localPlayer.clampToGround(groundTopY, groundBottomY, getWidth());
+
+            // ✅ ตรวจสอบว่าเข้าใกล้ดาบหรือไม่
+            if (!swordPickedUp && sword.isInRange(localPlayer.getX(), localPlayer.getY())) {
+                // ส่งคำขอหยิบดาบไปยัง server
+                client.sendMessage("PICKUP_SWORD");
+            }
         }
+        
         for (Player player : otherPlayers.values()) {
             player.updateAnimation();
         }
@@ -107,26 +117,42 @@ public class GamePanel extends JPanel implements KeyListener {
             String[] parts = message.split(":");
             Set<String> activePlayers = new HashSet<>();
 
-            for (int i = 1; i < parts.length; i += 4) {
-                if (i + 3 < parts.length) {
+            for (int i = 1; i < parts.length; i += 5) {
+                if (i + 4 < parts.length) {
                     try {
                         String playerName = parts[i];
                         int x = Integer.parseInt(parts[i + 1]);
                         int y = Integer.parseInt(parts[i + 2]);
                         int hp = Integer.parseInt(parts[i + 3]);
+                        boolean hasSword = Boolean.parseBoolean(parts[i + 4]);
                         activePlayers.add(playerName);
 
                         if (localPlayer != null && playerName.equals(localPlayer.getName())) {
-                            localPlayer.syncFromServer(x, y, hp);
+                            localPlayer.syncFromServer(x, y, hp, hasSword);
                         } else {
                             otherPlayers.computeIfAbsent(playerName,
                                     n -> new Player(n, "/assets/player", false));
-                            otherPlayers.get(playerName).syncFromServer(x, y, hp);
+                            otherPlayers.get(playerName).syncFromServer(x, y, hp, hasSword);
                         }
                     } catch (NumberFormatException ignored) {}
                 }
             }
             otherPlayers.keySet().retainAll(activePlayers);
+            repaint();
+        } 
+        // ✅ รับข้อความว่ามีคนหยิบดาบแล้ว
+        else if (message.startsWith("SWORD_PICKED:")) {
+            String winnerName = message.split(":")[1];
+            swordPickedUp = true;
+            sword.pickup();
+            
+            if (localPlayer != null && winnerName.equals(localPlayer.getName())) {
+                localPlayer.pickupSword();
+                JOptionPane.showMessageDialog(this, 
+                    "🗡️ You got the sword!", 
+                    "Sword Pickup", 
+                    JOptionPane.INFORMATION_MESSAGE);
+            }
             repaint();
         }
     }
@@ -142,6 +168,11 @@ public class GamePanel extends JPanel implements KeyListener {
             g.fillRect(0, 0, getWidth(), getHeight());
         }
 
+        // ✅ วาดดาบ (ถ้ายังไม่ถูกหยิบ)
+        if (!swordPickedUp) {
+            sword.draw(g);
+        }
+
         for (Player player : otherPlayers.values()) {
             player.draw(g);
         }
@@ -155,6 +186,10 @@ public class GamePanel extends JPanel implements KeyListener {
         if (localPlayer != null) {
             g.drawString("Pos: (" + localPlayer.getX() + "," + localPlayer.getY() + ")", 10, 580);
             g.drawString("Players: " + (otherPlayers.size() + 1), 120, 580);
+            if (localPlayer.hasSword()) {
+                g.setColor(Color.YELLOW);
+                g.drawString("🗡️ Has Sword", 240, 580);
+            }
         }
     }
 
