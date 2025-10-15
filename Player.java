@@ -10,8 +10,7 @@ public class Player {
     private BufferedImage[] walkFrames;
     private int currentFrame = 0;
     private int animationCounter = 0;
-    private final int ANIMATION_SPEED = 6;
-    private final int FRAME_COUNT = 6;
+    private final int ANIMATION_SPEED = 10;
 
     // movement control
     private int speed = 5;
@@ -20,26 +19,27 @@ public class Player {
     private boolean movingUp = false;
     private boolean movingDown = false;
 
-    // size
-    private int width = 48;
-    private int height = 48;
+    // local/remote
+    private boolean isLocalPlayer = false;
 
-    // smooth interpolation (for remote players)
+    // ทิศปัจจุบัน
+    private enum Direction { LEFT, RIGHT, UP, DOWN, IDLE }
+    private Direction facing = Direction.DOWN;
+
+    // scale
+    private int drawWidth = 64;
+    private int drawHeight = 64;
+
+    // smooth interpolation
     private int targetX, targetY;
     private float smoothX, smoothY;
     private final float LERP_SPEED = 0.3f;
 
-    // local/remote
-    private boolean isLocalPlayer = false;
-
-    // facing direction
-    private boolean facingLeft = false;
-
-    public Player(String name, String spritePath) {
-        this(name, spritePath, false);
+    public Player(String name, String spriteBasePath) {
+        this(name, spriteBasePath, false);
     }
 
-    public Player(String name, String spritePath, boolean isLocalPlayer) {
+    public Player(String name, String spriteBasePath, boolean isLocalPlayer) {
         this.name = name;
         this.x = 100;
         this.y = 400;
@@ -51,73 +51,75 @@ public class Player {
         this.smoothX = this.x;
         this.smoothY = this.y;
 
-        loadSpriteSheet(spritePath);
+        loadFrames(spriteBasePath);
     }
 
-    private void loadSpriteSheet(String path) {
+    /** โหลด 1–6.png */
+    private void loadFrames(String basePath) {
         try {
-            var stream = getClass().getResourceAsStream(path);
-            if (stream == null) {
-                System.err.println("Cannot find sprite: " + path);
-                walkFrames = new BufferedImage[FRAME_COUNT];
-                return;
+            walkFrames = new BufferedImage[6];
+            for (int i = 0; i < 6; i++) {
+                String file = basePath + "/" + (i + 1) + ".png";
+                var stream = getClass().getResourceAsStream(file);
+                if (stream != null) {
+                    walkFrames[i] = ImageIO.read(stream);
+                    System.out.println("✅ Loaded: " + file);
+                } else {
+                    System.err.println("❌ Cannot find: " + file);
+                }
             }
-            BufferedImage spriteSheet = ImageIO.read(stream);
-            walkFrames = new BufferedImage[FRAME_COUNT];
-
-            int frameWidth = spriteSheet.getWidth() / FRAME_COUNT;
-            int frameHeight = spriteSheet.getHeight();
-
-            for (int i = 0; i < FRAME_COUNT; i++) {
-                walkFrames[i] = spriteSheet.getSubimage(i * frameWidth, 0, frameWidth, frameHeight);
-            }
-            System.out.println("Loaded sprite: " + path);
         } catch (Exception e) {
-            System.err.println("Error loading sprite: " + path);
-            walkFrames = new BufferedImage[FRAME_COUNT];
+            System.err.println("❌ Error loading frames");
+            e.printStackTrace();
         }
     }
 
-    // sync จาก server (remote เท่านั้น)
+    // sync จาก server
     public void syncFromServer(int x, int y, int hp) {
         this.hp = hp;
-        if (!isLocalPlayer) { // local ไม่ต้อง override
+        if (!isLocalPlayer) {
             this.targetX = x;
             this.targetY = y;
         }
     }
 
-    // update movement (local เท่านั้น)
+    // update movement
     public void updateMovement(int screenWidth, int screenHeight) {
         if (!isLocalPlayer) return;
 
         if (movingLeft) {
             x -= speed;
-            facingLeft = true;
+            facing = Direction.LEFT;
         }
         if (movingRight) {
             x += speed;
-            facingLeft = false;
+            facing = Direction.RIGHT;
         }
         if (movingUp) {
             y -= speed;
+            facing = Direction.UP;
         }
         if (movingDown) {
             y += speed;
+            facing = Direction.DOWN;
         }
-
-        // bound inside screen
-        x = Math.max(0, Math.min(x, screenWidth - width));
-        y = Math.max(0, Math.min(y, screenHeight - height));
 
         smoothX = x;
         smoothY = y;
     }
 
-    // update animation (local + remote)
+    // clamp
+    public void clampToGround(int groundTopY, int groundBottomY, int screenWidth) {
+        if (x < 0) x = 0;
+        if (x + drawWidth > screenWidth) x = screenWidth - drawWidth;
+
+        if (y < groundTopY) y = groundTopY;
+        if (y + drawHeight > groundBottomY) y = groundBottomY - drawHeight;
+    }
+
+    // update animation
     public void updateAnimation() {
         if (!isLocalPlayer) {
-            // remote player interpolate
             smoothX += (targetX - smoothX) * LERP_SPEED;
             smoothY += (targetY - smoothY) * LERP_SPEED;
             this.x = Math.round(smoothX);
@@ -128,7 +130,7 @@ public class Player {
             animationCounter++;
             if (animationCounter >= ANIMATION_SPEED) {
                 animationCounter = 0;
-                currentFrame = (currentFrame + 1) % FRAME_COUNT;
+                currentFrame++;
             }
         } else {
             animationCounter = 0;
@@ -137,16 +139,10 @@ public class Player {
     }
 
     // movement flags
-    public void setMovingLeft(boolean moving) {
-        movingLeft = moving;
-        if (moving && isLocalPlayer) facingLeft = true;
-    }
-    public void setMovingRight(boolean moving) {
-        movingRight = moving;
-        if (moving && isLocalPlayer) facingLeft = false;
-    }
-    public void setMovingUp(boolean moving) { movingUp = moving; }
-    public void setMovingDown(boolean moving) { movingDown = moving; }
+    public void setMovingLeft(boolean moving) { movingLeft = moving; if (moving) facing = Direction.LEFT; }
+    public void setMovingRight(boolean moving) { movingRight = moving; if (moving) facing = Direction.RIGHT; }
+    public void setMovingUp(boolean moving) { movingUp = moving; if (moving) facing = Direction.UP; }
+    public void setMovingDown(boolean moving) { movingDown = moving; if (moving) facing = Direction.DOWN; }
 
     public boolean isMoving() {
         return movingLeft || movingRight || movingUp || movingDown;
@@ -161,18 +157,53 @@ public class Player {
         return sb.toString();
     }
 
+    // draw
     public void draw(Graphics g) {
-        if (walkFrames != null && walkFrames[currentFrame] != null) {
-            if (facingLeft) {
-                g.drawImage(walkFrames[currentFrame],
-                        x + width, y, -width, height, null);
-            } else {
-                g.drawImage(walkFrames[currentFrame],
-                        x, y, width, height, null);
-            }
+        BufferedImage frame = null;
+
+        switch (facing) {
+            case LEFT:
+                if (isMoving()) {
+                    // เดินซ้าย → 3 (index2) ↔ 6 (index5)
+                    frame = (currentFrame % 2 == 0) ? walkFrames[2] : walkFrames[5];
+                } else {
+                    frame = walkFrames[2];
+                }
+                break;
+            case RIGHT:
+                if (isMoving()) {
+                    // เดินขวา → loop 4 (index3) + 2 (index1) ให้ขยับ
+                    frame = (currentFrame % 2 == 0) ? walkFrames[3] : walkFrames[1];
+                } else {
+                    frame = walkFrames[3];
+                }
+                break;
+            case DOWN:
+                if (isMoving()) {
+                    // เดินลง → 1 (index0) ↔ 2 (index1)
+                    frame = (currentFrame % 2 == 0) ? walkFrames[0] : walkFrames[1];
+                } else {
+                    frame = walkFrames[0];
+                }
+                break;
+            case UP:
+                if (isMoving()) {
+                    // เดินขึ้นมีเฟรมเดียว → 5 (index4)
+                    frame = walkFrames[4];
+                } else {
+                    frame = walkFrames[4];
+                }
+                break;
+            case IDLE:
+                frame = walkFrames[0];
+                break;
+        }
+
+        if (frame != null) {
+            g.drawImage(frame, x, y, drawWidth, drawHeight, null);
         } else {
             g.setColor(isLocalPlayer ? Color.GREEN : Color.BLUE);
-            g.fillRect(x, y, width, height);
+            g.fillRect(x, y, drawWidth, drawHeight);
         }
 
         // HP bar
@@ -188,7 +219,7 @@ public class Player {
         g.setFont(new Font("Arial", Font.BOLD, 12));
         FontMetrics fm = g.getFontMetrics();
         int nameWidth = fm.stringWidth(name);
-        g.drawString(name, x + (width - nameWidth) / 2, y - 15);
+        g.drawString(name, x + (drawWidth - nameWidth) / 2, y - 15);
     }
 
     // getters
