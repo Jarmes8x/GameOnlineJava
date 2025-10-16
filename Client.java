@@ -1,6 +1,7 @@
-import javax.swing.*;
 import java.io.*;
 import java.net.*;
+import java.util.Random;
+import javax.swing.*;
 
 public class Client extends JFrame {
     private Socket socket;
@@ -42,8 +43,16 @@ public class Client extends JFrame {
             gamePanel = new GamePanel();
             gamePanel.setClient(this);
             
-            // สร้างตัวละครของเรา
-            gamePanel.setLocalPlayer(name, "assets/player/1.png");
+           //สุ่มชุดตัวละคร
+            Random random=new Random();
+ /* */      int Number = random.nextInt(3) + 1; 
+             String PathIm = "assets/boy" + Number + "/" ;
+            
+             //ส่งPath ตัวละครไปที่ GamePanel
+            gamePanel.setLocalPlayer(name,PathIm) ;
+
+            // สร้างตัวละครของเรา 
+            //gamePanel.setLocalPlayer(name, "assets/player/1.png");
             
             add(gamePanel);
             revalidate();

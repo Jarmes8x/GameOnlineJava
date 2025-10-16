@@ -1,6 +1,6 @@
-import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
+import javax.swing.*;
 
 public class MainMenuPanel extends JPanel {
     private Image background;
@@ -16,8 +16,9 @@ public class MainMenuPanel extends JPanel {
         setLayout(null); // ใช้ absolute positioning
         setPreferredSize(new Dimension(800, 600));
 
-        // โหลดรูปภาพ
-        background = new ImageIcon("assets/background.png").getImage();
+        // โหลดรูปภาพ 
+            // สร้างตัวละครของเรา //E:\GameOnlineJava\assets\pixel-art.png
+        background = new ImageIcon("assets/pixel-art.png").getImage();
 
         // ตัวละคร (ใส่รูปภาพตัวละครตัวอย่าง)
         // leftCharacter = new ImageIcon("assets/character_left.png").getImage();
