@@ -1,6 +1,5 @@
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.util.Map;
 import javax.imageio.ImageIO;
 
@@ -9,13 +8,11 @@ public class Player {
     private int x, y, hp;
 
     // sprite animation
-    private BufferedImage[][] walkFrames; // เพิ่มเก็บภาพ [4 ทิศทาง][1 ทิศมี 2รูป (เฟรม)]
-     private BufferedImage[] startAnimetion; // เพิ่มเก็บภาพเริ่มต้น
-     private int startAnimetions = 0; // เฟรมเริ่มต้น
+    private BufferedImage[] walkFrames; // เพิ่มเก็บภาพ [4 ทิศทาง][1 ทิศมี 2รูป (เฟรม)]
     private int currentFrame = 0;          // เฟรมปัจจุบัน
     private int animationCounter = 0;
-    private final int ANIMATION_SPEED = 6;
-    private final int FRAME_COUNT = 2;
+    private final int ANIMATION_SPEED = 10;
+    private final int FRAME_COUNT = 8;
 
  /* */ private int run = 0;  // บอกทิศทาง 0=down,1=left,2=right,3=up
     private Map<String,BufferedImage[]> direction; // เพิ่มเก็บภาพทิศทาง
@@ -28,30 +25,37 @@ public class Player {
     private boolean movingUp = false;
     private boolean movingDown = false;
 
-    // size
-    private int width = 48;
-    private int height = 48;
+    // local/remote
+    private boolean isLocalPlayer = false;
 
-    // sprite sheet info
-    private int spriteWidth = 16;
-    private int spriteHeight = 16;
+    // ทิศปัจจุบัน
+    private enum Direction { LEFT, RIGHT, UP, DOWN, IDLE }
+    private Direction facing = Direction.DOWN;
 
-    // smooth interpolation (for remote players)
+    // scale
+    private int drawWidth = 64;
+    private int drawHeight = 64;
+
+    // smooth interpolation
     private int targetX, targetY;
     private float smoothX, smoothY;
     private final float LERP_SPEED = 0.3f;
 
-    // local/remote
-    private boolean isLocalPlayer = false;
+    // ✅ ระบบดาบ
+    private boolean hasSword = false;
 
-    // facing direction
-    //private boolean facingLeft = false;
+     private static final String[] FRAME_FILENAMES = {
+        "boy_down_1.png", "boy_down_2.png",  // Index 0, 1
+        "boy_left_1.png", "boy_left_2.png",  // Index 2, 3
+        "boy_right_1.png", "boy_right_2.png", // Index 4, 5
+        "boy_up_1.png", "boy_up_2.png"      // Index 6, 7
+    };
 
-    public Player(String name, String spritePath) {
-        this(name, spritePath, false);
+    public Player(String name, String spriteBasePath) {
+        this(name, spriteBasePath, false);
     }
 
-    public Player(String name, String spritePath, boolean isLocalPlayer) {
+    public Player(String name, String spriteBasePath, boolean isLocalPlayer) {
         this.name = name;
         this.x = 100;
         this.y = 400;
@@ -63,68 +67,51 @@ public class Player {
         this.smoothX = this.x;
         this.smoothY = this.y;
 
-        loadSpriteSheet(spritePath);
+        loadFrames(spriteBasePath);
     }
 
-/* */    private void loadSpriteSheet(String path) {
-
-        
-         BufferedImage[] frames = new BufferedImage[FRAME_COUNT];
-
-        String [] prefix ={"boy_down_","boy_up_","boy_left_","boy_right_"};
-       
-        walkFrames = new BufferedImage[4][FRAME_COUNT];
-
-        for (int j=0;j<4;j++){
-
-       for (int i=0;i<FRAME_COUNT;i++){
-
-        String fullPath = path + prefix[j] + (i + 1) + ".png";
+    private void loadFrames(String basePath) {
         try {
-             walkFrames[j][i] = ImageIO.read(new File(fullPath)); 
-               if (this.spriteWidth == 16) {
-                    this.spriteWidth = walkFrames[j][i].getWidth();
-                    this.spriteHeight = walkFrames[j][i].getHeight();
-                }
-        } catch (Exception e) {
-        }
-          
-       
-            }
-    }
-       
-       /*  try {
-            var stream = getClass().getResourceAsStream(path);
-            if (stream == null) {
-                System.err.println("Cannot find sprite: " + path);
-                walkFrames = new BufferedImage[FRAME_COUNT];
-                return;
-            }
-            BufferedImage spriteSheet = ImageIO.read(stream);
-            walkFrames = new BufferedImage[FRAME_COUNT];
-
-            int frameWidth = spriteSheet.getWidth() / FRAME_COUNT;
-            int frameHeight = spriteSheet.getHeight();
-
+             walkFrames = new BufferedImage[FRAME_COUNT];
+            // ✅ เปลี่ยนการวนลูปให้โหลดตามชื่อไฟล์และเก็บตาม Index ที่กำหนดไว้
             for (int i = 0; i < FRAME_COUNT; i++) {
-                walkFrames[i] = spriteSheet.getSubimage(i * frameWidth, 0, frameWidth, frameHeight);
+                String file = basePath + FRAME_FILENAMES[i];
+                var stream = Player.class.getResourceAsStream(file);
+                if (stream != null) {
+                    walkFrames[i] = ImageIO.read(stream);
+                    System.out.println("✅ Loaded: " + file);
+                } else {
+                    walkFrames[i] = null; // เก็บเป็น null ถ้าโหลดไม่ได้
+                    System.err.println("❌ Cannot find: " + file);
+                }
+            } walkFrames = new BufferedImage[6];
+            for (int i = 0; i < 6; i++) {
+                String file = basePath + "/" + (i + 1) + ".png";
+                var stream = getClass().getResourceAsStream(file);
+                if (stream != null) {
+                    walkFrames[i] = ImageIO.read(stream);
+                    System.out.println("✅ Loaded: " + file);
+                } else {
+                    System.err.println("❌ Cannot find: " + file);
+                }
             }
-            System.out.println("Loaded sprite: " + path);
         } catch (Exception e) {
-            System.err.println("Error loading sprite: " + path);
-            walkFrames = new BufferedImage[FRAME_COUNT];
-        }*/
+            System.err.println("❌ Error loading frames");
+            e.printStackTrace();
+        }
     }
-    // sync จาก server (remote เท่านั้น)
-    public void syncFromServer(int x, int y, int hp) {
+
+    // sync จาก server
+    public void syncFromServer(int x, int y, int hp, boolean hasSword) {
         this.hp = hp;
-        if (!isLocalPlayer) { // local ไม่ต้อง override
+        this.hasSword = hasSword;
+        if (!isLocalPlayer) {
             this.targetX = x;
             this.targetY = y;
         }
     }
 
-    // update movement (local เท่านั้น)
+    // update movement
     public void updateMovement(int screenWidth, int screenHeight) {
         if (!isLocalPlayer) return;
 
@@ -132,58 +119,55 @@ public class Player {
 
         if (movingLeft) {
             x -= speed;
-          //  facingLeft = true;
-          Flipfault = "left";
-          run = 3;
-            
+            facing = Direction.LEFT;
         }
         if (movingRight) {
             x += speed;
-            //facingLeft = false;
-            Flipfault = "right";
-            run = 3;
-          
+            facing = Direction.RIGHT;
         }
         if (movingUp) {
             y -= speed;
-            run = 1;
-        
+            facing = Direction.UP;
         }
         if (movingDown) {
             y += speed;
-            run = 0;
-         
+            facing = Direction.DOWN;
         }
-
-        // bound inside screen
-        x = Math.max(0, Math.min(x, screenWidth - width));
-        y = Math.max(200, Math.min(y, 500 - height));
 
         smoothX = x;
         smoothY = y;
         
-           this.startAnimetion = walkFrames[run];
+         
            
 // update animation frame
-             if (isCurrentlyMoving) {
+          /*   if (isCurrentlyMoving) {
             animationCounter++;
             if (animationCounter >= ANIMATION_SPEED) {
                 animationCounter = 0;
             
-              startAnimetions = (startAnimetions + 1) % FRAME_COUNT;
+              startAnimetions = (startAnimetions + 1) % walkFrames.length; // วนลูปเฟรม
+                currentFrame = startAnimetions; 
             }
         } else {
             // ถ้าหยุดเดิน ให้หยุดที่เฟรม 0
             animationCounter = 0;
             startAnimetions = 0;
-        }
+        }*/
         
     }
 
-    // update animation (local + remote)
+    // clamp
+    public void clampToGround(int groundTopY, int groundBottomY, int screenWidth) {
+        if (x < 0) x = 0;
+        if (x + drawWidth > screenWidth) x = screenWidth - drawWidth;
+
+        if (y < groundTopY) y = groundTopY;
+        if (y + drawHeight > groundBottomY) y = groundBottomY - drawHeight;
+    }
+
+    // update animation
     public void updateAnimation() {
         if (!isLocalPlayer) {
-            // remote player interpolate
             smoothX += (targetX - smoothX) * LERP_SPEED;
             smoothY += (targetY - smoothY) * LERP_SPEED;
             this.x = Math.round(smoothX);
@@ -194,7 +178,7 @@ public class Player {
             animationCounter++;
             if (animationCounter >= ANIMATION_SPEED) {
                 animationCounter = 0;
-                currentFrame = (currentFrame + 1) % FRAME_COUNT;
+                currentFrame++;
             }
         } else {
             animationCounter = 0;
@@ -203,16 +187,10 @@ public class Player {
     }
 
     // movement flags
-    public void setMovingLeft(boolean moving) {
-        movingLeft = moving;
-       if (moving && isLocalPlayer) movingLeft = true;
-    }
-    public void setMovingRight(boolean moving) {
-        movingRight = moving;
-        if (moving && isLocalPlayer) movingRight = true;
-    }
-    public void setMovingUp(boolean moving) { movingUp = moving; }
-    public void setMovingDown(boolean moving) { movingDown = moving; }
+    public void setMovingLeft(boolean moving) { movingLeft = moving; if (moving) facing = Direction.LEFT; }
+    public void setMovingRight(boolean moving) { movingRight = moving; if (moving) facing = Direction.RIGHT; }
+    public void setMovingUp(boolean moving) { movingUp = moving; if (moving) facing = Direction.UP; }
+    public void setMovingDown(boolean moving) { movingDown = moving; if (moving) facing = Direction.DOWN; }
 
     public boolean isMoving() {
         return movingLeft || movingRight || movingUp || movingDown;
@@ -227,38 +205,67 @@ public class Player {
         return sb.toString();
     }
 
+    // draw
     public void draw(Graphics g) {
-      /*   if (walkFrames != null && walkFrames[currentFrame] != null) {
-            if (facingLeft) {
-                g.drawImage(walkFrames[currentFrame],
-                        x + width, y, -width, height, null);
-            } else {
-                g.drawImage(walkFrames[currentFrame],
-                        x, y, width, height, null);
-            }
+        BufferedImage frame = null;
+
+        switch (facing) {
+            case LEFT:
+                if (isMoving()) {
+                    frame = (currentFrame % 2 == 0) ? walkFrames[2] : walkFrames[5];
+                } else {
+                    frame = walkFrames[2];
+                }
+                break;
+            case RIGHT:
+                if (isMoving()) {
+                    frame = (currentFrame % 2 == 0) ? walkFrames[3] : walkFrames[1];
+                } else {
+                    frame = walkFrames[3];
+                }
+                break;
+            case DOWN:
+                if (isMoving()) {
+                    frame = (currentFrame % 2 == 0) ? walkFrames[0] : walkFrames[1];
+                } else {
+                    frame = walkFrames[0];
+                }
+                break;
+            case UP:
+                if (isMoving()) {
+                    frame = walkFrames[4];
+                } else {
+                    frame = walkFrames[4];
+                }
+                break;
+            case IDLE:
+                frame = walkFrames[0];
+                break;
+        }
+
+        if (frame != null) {
+            g.drawImage(frame, x, y, drawWidth, drawHeight, null);
         } else {
             g.setColor(isLocalPlayer ? Color.GREEN : Color.BLUE);
-            g.fillRect(x, y, width, height);
-        }*/
-     // ของถาพปัจจุบัน   
-        int scale = 3;
-        
-        this.width =spriteHeight * scale;
-        this.height = spriteHeight * scale;
+            g.fillRect(x, y, drawWidth, drawHeight);
+        }
 
-         // วาดตัวละครด้วย animation
-        if (startAnimetion  != null && startAnimetions < startAnimetion.length && startAnimetion[startAnimetions] != null) {
-
-            // Logic การ Flip ภาพ: ใช้ Direction "left" เท่านั้น
-            if ( Flipfault.equals("left")) {
-                // Flip horizontal
-                g.drawImage(startAnimetion[startAnimetions],
-                        x + width, y ,-width,height,null);
-            } else {
-                // วาดปกติ
-                g.drawImage(startAnimetion[startAnimetions],
-                        x, y,width,height,null);
+        // ✅ วาดดาบในมือ
+        if (hasSword) {
+            g.setColor(new Color(255, 215, 0));
+            int swordX = 0, swordY = 0;
+            switch (facing) {
+                case RIGHT -> { swordX = x + drawWidth; swordY = y + drawHeight / 2; }
+                case LEFT -> { swordX = x - 25; swordY = y + drawHeight / 2; }
+                case UP -> { swordX = x + drawWidth / 2; swordY = y - 25; }
+                case DOWN -> { swordX = x + drawWidth / 2; swordY = y + drawHeight; }
             }
+            g.fillRect(swordX, swordY, 5, 25);
+            
+            // ปลายดาบ
+            g.setColor(Color.ORANGE);
+            g.fillRect(swordX, swordY, 5, 8);
+        }
 
         // HP bar
         g.setColor(Color.BLACK);
@@ -273,8 +280,16 @@ public class Player {
         g.setFont(new Font("Arial", Font.BOLD, 12));
         FontMetrics fm = g.getFontMetrics();
         int nameWidth = fm.stringWidth(name);
-        g.drawString(name, x + (width - nameWidth) / 2, y - 15);
-        }
+        g.drawString(name, x + (drawWidth - nameWidth) / 2, y - 15);
+    }
+
+    // ✅ sword methods
+    public void pickupSword() {
+        hasSword = true;
+    }
+
+    public boolean hasSword() {
+        return hasSword;
     }
 
     // getters

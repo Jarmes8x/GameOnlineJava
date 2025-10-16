@@ -18,7 +18,6 @@ public class Client extends JFrame {
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setResizable(false);
 
-        // แสดงหน้า Main Menu ก่อน
         mainMenuPanel = new MainMenuPanel(this);
         add(mainMenuPanel);
 
@@ -36,9 +35,7 @@ public class Client extends JFrame {
 
             System.out.println("Connected! Sending name: " + name);
             out.println(name);
-            System.out.println("Name sent to server");
 
-            // เปลี่ยนจาก MainMenu ไป GamePanel
             remove(mainMenuPanel);
             gamePanel = new GamePanel();
             gamePanel.setClient(this);
@@ -53,19 +50,18 @@ public class Client extends JFrame {
 
             // สร้างตัวละครของเรา 
             //gamePanel.setLocalPlayer(name, "assets/player/1.png");
-            
+            //assets/boy1/boy_dowe.png
+            //gamePanel.setLocalPlayer(name, "/assets/player"); // ✅ base path
             add(gamePanel);
             revalidate();
             repaint();
 
             setTitle("PvP Client - " + name);
 
-            // Thread สำหรับรับข้อมูลจาก Server
             receiverThread = new Thread(() -> {
                 try {
                     String msg;
                     while ((msg = in.readLine()) != null) {
-                        System.out.println("Received from server: " + msg);
                         if (msg.startsWith("STATE")) {
                             final String message = msg;
                             SwingUtilities.invokeLater(() -> {
@@ -73,25 +69,20 @@ public class Client extends JFrame {
                             });
                         }
                     }
-                } catch (SocketException e) {
-                    System.out.println("Socket closed - stopping receiver thread");
                 } catch (IOException e) {
-                    if (!socket.isClosed()) {
-                        e.printStackTrace();
-                    }
+                    System.out.println("Receiver stopped: " + e.getMessage());
                 }
-            });
+            }, "ReceiverThread");
             receiverThread.start();
 
         } catch (IOException e) {
-            JOptionPane.showMessageDialog(this, 
-                "Cannot connect to server!\nPlease make sure the server is running.", 
-                "Connection Error", 
-                JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(this,
+                    "Cannot connect to server!\nPlease make sure the server is running.",
+                    "Connection Error",
+                    JOptionPane.ERROR_MESSAGE);
         }
     }
-    
-    // Method ใหม่: ส่งข้อมูลไปยัง server
+
     public void sendMessage(String message) {
         if (out != null && !socket.isClosed()) {
             out.println(message);
@@ -100,29 +91,15 @@ public class Client extends JFrame {
 
     public void backToMainMenu() {
         try {
-            System.out.println("Disconnecting from server...");
-            
-            if (out != null) {
-                out.close();
-            }
-            if (in != null) {
-                in.close();
-            }
+            System.out.println("Disconnecting...");
             if (socket != null && !socket.isClosed()) {
                 socket.close();
             }
-            
             if (receiverThread != null && receiverThread.isAlive()) {
                 receiverThread.interrupt();
-                try {
-                    receiverThread.join(1000);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
+                receiverThread.join(500);
             }
-            
-            System.out.println("Disconnected from server");
-        } catch (IOException e) {
+        } catch (Exception e) {
             System.err.println("Error while disconnecting: " + e.getMessage());
         }
 
@@ -135,6 +112,6 @@ public class Client extends JFrame {
     }
 
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> new Client());
+        SwingUtilities.invokeLater(Client::new);
     }
 }
