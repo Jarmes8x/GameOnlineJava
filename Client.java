@@ -43,7 +43,7 @@ public class Client extends JFrame {
            //สุ่มชุดตัวละคร
             Random random=new Random();
  /* */      int Number = random.nextInt(3) + 1; 
-             String PathIm = "assets/boy" + Number + "/" ;
+             String PathIm = "/assets/boy" + Number + "/" ;
             
              //ส่งPath ตัวละครไปที่ GamePanel
             gamePanel.setLocalPlayer(name,PathIm) ;

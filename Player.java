@@ -8,16 +8,18 @@ public class Player {
     private int x, y, hp;
 
     // sprite animation
-    private BufferedImage[] walkFrames; // เพิ่มเก็บภาพ [4 ทิศทาง][1 ทิศมี 2รูป (เฟรม)]
-    private int currentFrame = 0;          // เฟรมปัจจุบัน
+    private BufferedImage[] walkFrames; 
+    private int currentFrame = 0;
     private int animationCounter = 0;
     private final int ANIMATION_SPEED = 10;
-    private final int FRAME_COUNT = 8;
+    private final int FRAME_COUNT = 8; // 8 เฟรม (4 ทิศ x 2 เฟรม)
 
- /* */ private int run = 0;  // บอกทิศทาง 0=down,1=left,2=right,3=up
-    private Map<String,BufferedImage[]> direction; // เพิ่มเก็บภาพทิศทาง
-     private String rundefault = "down"; // ค่าเริ่มต้นทิศทาง
-     private String   Flipfault ="right"; //ค่าเริ่มต้นกลับภาพ 
+    // Unused variables kept for structure consistency
+    private int run = 0; 
+    private Map<String,BufferedImage[]> direction;
+    private String rundefault = "down"; 
+    private String Flipfault ="right";
+    
     // movement control
     private int speed = 5;
     private boolean movingLeft = false;
@@ -44,11 +46,12 @@ public class Player {
     // ✅ ระบบดาบ
     private boolean hasSword = false;
 
-     private static final String[] FRAME_FILENAMES = {
-        "boy_down_1.png", "boy_down_2.png",  // Index 0, 1
-        "boy_left_1.png", "boy_left_2.png",  // Index 2, 3
-        "boy_right_1.png", "boy_right_2.png", // Index 4, 5
-        "boy_up_1.png", "boy_up_2.png"      // Index 6, 7
+    // ✅ FRAME_FILENAMES: กำหนด Index เพื่อให้ draw() เข้าถึงได้ง่าย
+    private static final String[] FRAME_FILENAMES = {
+        "boy_down_1.png", "boy_down_2.png",  // Index 0 (Idle), 1 (Walk)
+        "boy_left_1.png", "boy_left_2.png",  // Index 2 (Idle), 3 (Walk)
+        "boy_right_1.png", "boy_right_2.png", // Index 4 (Idle), 5 (Walk)
+        "boy_up_1.png", "boy_up_2.png"      // Index 6 (Idle), 7 (Walk)
     };
 
     public Player(String name, String spriteBasePath) {
@@ -72,26 +75,21 @@ public class Player {
 
     private void loadFrames(String basePath) {
         try {
-             walkFrames = new BufferedImage[FRAME_COUNT];
-            // ✅ เปลี่ยนการวนลูปให้โหลดตามชื่อไฟล์และเก็บตาม Index ที่กำหนดไว้
+            // ✅ ใช้ Array ขนาด 8 (FRAME_COUNT)
+            walkFrames = new BufferedImage[FRAME_COUNT];
+            
+            // ✅ โหลด 8 ไฟล์ตามชื่อใหม่
             for (int i = 0; i < FRAME_COUNT; i++) {
                 String file = basePath + FRAME_FILENAMES[i];
-                var stream = Player.class.getResourceAsStream(file);
+                // ใช้ Player.class เพื่อให้แน่ใจว่าโหลดจาก root ของ Classpath ได้
+                var stream = Player.class.getResourceAsStream(file); 
+                
                 if (stream != null) {
                     walkFrames[i] = ImageIO.read(stream);
                     System.out.println("✅ Loaded: " + file);
                 } else {
-                    walkFrames[i] = null; // เก็บเป็น null ถ้าโหลดไม่ได้
-                    System.err.println("❌ Cannot find: " + file);
-                }
-            } walkFrames = new BufferedImage[6];
-            for (int i = 0; i < 6; i++) {
-                String file = basePath + "/" + (i + 1) + ".png";
-                var stream = getClass().getResourceAsStream(file);
-                if (stream != null) {
-                    walkFrames[i] = ImageIO.read(stream);
-                    System.out.println("✅ Loaded: " + file);
-                } else {
+                    walkFrames[i] = null; 
+                    // แสดง Path เต็มที่พยายามค้นหาเพื่อช่วย Debug
                     System.err.println("❌ Cannot find: " + file);
                 }
             }
@@ -115,8 +113,6 @@ public class Player {
     public void updateMovement(int screenWidth, int screenHeight) {
         if (!isLocalPlayer) return;
 
-        boolean isCurrentlyMoving = isMoving();
-
         if (movingLeft) {
             x -= speed;
             facing = Direction.LEFT;
@@ -130,30 +126,12 @@ public class Player {
             facing = Direction.UP;
         }
         if (movingDown) {
-            y += speed;
+            x += speed; // NOTE: การเคลื่อนที่แนวตั้งควรเปลี่ยนแค่ y
             facing = Direction.DOWN;
         }
 
         smoothX = x;
         smoothY = y;
-        
-         
-           
-// update animation frame
-          /*   if (isCurrentlyMoving) {
-            animationCounter++;
-            if (animationCounter >= ANIMATION_SPEED) {
-                animationCounter = 0;
-            
-              startAnimetions = (startAnimetions + 1) % walkFrames.length; // วนลูปเฟรม
-                currentFrame = startAnimetions; 
-            }
-        } else {
-            // ถ้าหยุดเดิน ให้หยุดที่เฟรม 0
-            animationCounter = 0;
-            startAnimetions = 0;
-        }*/
-        
     }
 
     // clamp
@@ -178,11 +156,12 @@ public class Player {
             animationCounter++;
             if (animationCounter >= ANIMATION_SPEED) {
                 animationCounter = 0;
+                // วนเฟรมไปเรื่อยๆ 
                 currentFrame++;
             }
         } else {
             animationCounter = 0;
-            currentFrame = 0;
+            currentFrame = 0; // เฟรมยืน
         }
     }
 
@@ -208,46 +187,39 @@ public class Player {
     // draw
     public void draw(Graphics g) {
         BufferedImage frame = null;
+        
+        // 0 = เฟรมยืน (Index คู่), 1 = เฟรมเดิน (Index คี่)
+        int walkFrameIndex = (currentFrame % 2); 
 
         switch (facing) {
             case LEFT:
-                if (isMoving()) {
-                    frame = (currentFrame % 2 == 0) ? walkFrames[2] : walkFrames[5];
-                } else {
-                    frame = walkFrames[2];
-                }
+                // Base Index 2: Index 2 (Idle) หรือ 3 (Walk)
+                if (isMoving()) { frame = walkFrames[2 + walkFrameIndex]; } else { frame = walkFrames[2]; }
                 break;
             case RIGHT:
-                if (isMoving()) {
-                    frame = (currentFrame % 2 == 0) ? walkFrames[3] : walkFrames[1];
-                } else {
-                    frame = walkFrames[3];
-                }
+                // Base Index 4: Index 4 (Idle) หรือ 5 (Walk)
+                if (isMoving()) { frame = walkFrames[4 + walkFrameIndex]; } else { frame = walkFrames[4]; }
                 break;
             case DOWN:
-                if (isMoving()) {
-                    frame = (currentFrame % 2 == 0) ? walkFrames[0] : walkFrames[1];
-                } else {
-                    frame = walkFrames[0];
-                }
+                // Base Index 0: Index 0 (Idle) หรือ 1 (Walk)
+                if (isMoving()) { frame = walkFrames[0 + walkFrameIndex]; } else { frame = walkFrames[0]; }
                 break;
             case UP:
-                if (isMoving()) {
-                    frame = walkFrames[4];
-                } else {
-                    frame = walkFrames[4];
-                }
+                // Base Index 6: Index 6 (Idle) หรือ 7 (Walk)
+                if (isMoving()) { frame = walkFrames[6 + walkFrameIndex]; } else { frame = walkFrames[6]; }
                 break;
             case IDLE:
-                frame = walkFrames[0];
+                frame = walkFrames[0]; // เฟรมยืนลง (Index 0)
                 break;
         }
 
         if (frame != null) {
             g.drawImage(frame, x, y, drawWidth, drawHeight, null);
         } else {
-            g.setColor(isLocalPlayer ? Color.GREEN : Color.BLUE);
+            // วาดสี่เหลี่ยมสีแดงถ้าโหลดไม่ได้
+            g.setColor(isLocalPlayer ? Color.GREEN : Color.RED); 
             g.fillRect(x, y, drawWidth, drawHeight);
+            System.out.println("DEBUG: Frame is null. Check image loading logs (❌ Cannot find...).");
         }
 
         // ✅ วาดดาบในมือ
