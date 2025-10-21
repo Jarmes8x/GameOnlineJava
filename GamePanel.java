@@ -1,8 +1,8 @@
 import javax.swing.*;
+import javax.swing.Timer; // ใช้ Swing Timer
 import java.awt.*;
 import java.awt.event.*;
 import java.util.*;
-import javax.swing.Timer;
 
 public class GamePanel extends JPanel implements KeyListener {
     private Image background;
@@ -10,7 +10,7 @@ public class GamePanel extends JPanel implements KeyListener {
     private Client client;
 
     private Player localPlayer;
-    private Map<String, Player> otherPlayers;
+    private final Map<String, Player> otherPlayers = new HashMap<>();
 
     private Timer gameTimer;
     private Timer networkTimer;
@@ -20,31 +20,33 @@ public class GamePanel extends JPanel implements KeyListener {
     private final int groundTopY = 200;
     private final int groundBottomY = 520;
 
-    // ✅ ระบบดาบ
-    private Sword sword;
+    private final Sword sword = new Sword(380, 350);
     private boolean swordPickedUp = false;
+
+    private boolean gameStarted = false;
+    private boolean gameOver = false;
+    private boolean isSpectator = false;
+    private java.util.List<String> rankings = new ArrayList<>();
 
     public GamePanel() {
         var url = getClass().getResource("/assets/background.png");
-        if (url != null) {
-            background = new ImageIcon(url).getImage();
-        } else {
-            System.err.println("❌ ไม่พบไฟล์ background.png ใน /assets/");
-        }
-
+        if (url != null) background = new ImageIcon(url).getImage();
         setPreferredSize(new Dimension(800, 600));
         setLayout(null);
-
-        otherPlayers = new HashMap<>();
-
-        // ✅ สร้างดาบที่ตำแหน่งกลางพื้น
-        sword = new Sword(380, 350);
 
         setFocusable(true);
         requestFocusInWindow();
         addKeyListener(this);
 
-        gameTimer = new Timer(1000 / 60, e -> {
+        addMouseListener(new MouseAdapter() {
+            @Override public void mousePressed(MouseEvent e) {
+                if (gameStarted && !gameOver && !isSpectator && localPlayer != null && localPlayer.hasSword()) {
+                    client.sendMessage("ATTACK");
+                }
+            }
+        });
+
+        gameTimer = new Timer(1000/60, e -> {
             updateGame();
             repaint();
         });
@@ -60,17 +62,9 @@ public class GamePanel extends JPanel implements KeyListener {
         backButton = new JButton("← Back");
         backButton.setBounds(10, 10, 100, 35);
         backButton.addActionListener(e -> {
-            int confirm = JOptionPane.showConfirmDialog(
-                    this,
-                    "Do you want to return to main menu?",
-                    "Confirm",
-                    JOptionPane.YES_NO_OPTION
-            );
-            if (confirm == JOptionPane.YES_OPTION) {
-                gameTimer.stop();
-                networkTimer.stop();
-                client.backToMainMenu();
-            }
+            gameTimer.stop();
+            networkTimer.stop();
+            client.backToMainMenu();
         });
         add(backButton);
     }
@@ -81,120 +75,118 @@ public class GamePanel extends JPanel implements KeyListener {
     }
 
     private void updateGame() {
-        if (localPlayer != null) {
+        if (localPlayer != null && gameStarted && !gameOver && !isSpectator) {
             localPlayer.updateMovement(getWidth(), getHeight());
             localPlayer.clampToGround(groundTopY, groundBottomY, getWidth());
 
-            // ✅ ตรวจสอบว่าเข้าใกล้ดาบหรือไม่
             if (!swordPickedUp && sword.isInRange(localPlayer.getX(), localPlayer.getY())) {
-                // ส่งคำขอหยิบดาบไปยัง server
                 client.sendMessage("PICKUP_SWORD");
             }
         }
-        
-        for (Player player : otherPlayers.values()) {
-            player.updateAnimation();
-        }
+        for (Player p : otherPlayers.values()) p.updateAnimation();
     }
 
     private void sendMovementToServer() {
-        if (client != null && localPlayer != null) {
-            int currentX = localPlayer.getX();
-            int currentY = localPlayer.getY();
-
-            if (currentX != lastSentX || currentY != lastSentY || localPlayer.isMoving()) {
-                String message = "MOVE:" + currentX + ":" + currentY + ":" +
-                        localPlayer.getMovementData();
-                client.sendMessage(message);
-                lastSentX = currentX;
-                lastSentY = currentY;
-            }
+        if (client == null || localPlayer == null || !gameStarted || gameOver || isSpectator) return;
+        int x = localPlayer.getX(), y = localPlayer.getY();
+        if (x != lastSentX || y != lastSentY || localPlayer.isMoving()) {
+            client.sendMessage("MOVE:" + x + ":" + y + ":" + localPlayer.getMovementData());
+            lastSentX = x; lastSentY = y;
         }
     }
 
     public void processServerMessage(String message) {
-        if (message.startsWith("STATE")) {
-            String[] parts = message.split(":");
-            Set<String> activePlayers = new HashSet<>();
+        try {
+            if (message.startsWith("STATE")) {
+                String[] parts = message.split(":");
+                Set<String> active = new HashSet<>();
+                for (int i = 1; i + 4 < parts.length; i += 5) {
+                    String name = parts[i];
+                    int x = Integer.parseInt(parts[i+1]);
+                    int y = Integer.parseInt(parts[i+2]);
+                    int hp = Integer.parseInt(parts[i+3]);
+                    boolean hasSword = Boolean.parseBoolean(parts[i+4]);
+                    active.add(name);
 
-            for (int i = 1; i < parts.length; i += 5) {
-                if (i + 4 < parts.length) {
-                    try {
-                        String playerName = parts[i];
-                        int x = Integer.parseInt(parts[i + 1]);
-                        int y = Integer.parseInt(parts[i + 2]);
-                        int hp = Integer.parseInt(parts[i + 3]);
-                        boolean hasSword = Boolean.parseBoolean(parts[i + 4]);
-                        activePlayers.add(playerName);
-
-                        if (localPlayer != null && playerName.equals(localPlayer.getName())) {
-                            localPlayer.syncFromServer(x, y, hp, hasSword);
-                        } else {
-                            otherPlayers.computeIfAbsent(playerName,
-                                    n -> new Player(n, "/assets/player", false));
-                            otherPlayers.get(playerName).syncFromServer(x, y, hp, hasSword);
-                        }
-                    } catch (NumberFormatException ignored) {}
+                    if (localPlayer != null && name.equals(localPlayer.getName())) {
+                        localPlayer.syncFromServer(x, y, hp, hasSword);
+                        if (hp <= 0) isSpectator = true;
+                    } else {
+                        otherPlayers.computeIfAbsent(name, n -> new Player(n, "/assets/boy1/", false));
+                        otherPlayers.get(name).syncFromServer(x, y, hp, hasSword);
+                    }
+                }
+                otherPlayers.keySet().retainAll(active);
+            }
+            else if (message.startsWith("SWORD_PICKED:")) {
+                String owner = message.split(":")[1];
+                swordPickedUp = true;
+                sword.pickup();
+                if (localPlayer != null && owner.equals(localPlayer.getName())) {
+                    localPlayer.pickupSword();
+                    JOptionPane.showMessageDialog(this, "🗡️ You got the sword!", "Sword", JOptionPane.INFORMATION_MESSAGE);
                 }
             }
-            otherPlayers.keySet().retainAll(activePlayers);
-            repaint();
-        } 
-        // ✅ รับข้อความว่ามีคนหยิบดาบแล้ว
-        else if (message.startsWith("SWORD_PICKED:")) {
-            String winnerName = message.split(":")[1];
-            swordPickedUp = true;
-            sword.pickup();
-            
-            if (localPlayer != null && winnerName.equals(localPlayer.getName())) {
-                localPlayer.pickupSword();
-                JOptionPane.showMessageDialog(this, 
-                    "🗡️ You got the sword!", 
-                    "Sword Pickup", 
-                    JOptionPane.INFORMATION_MESSAGE);
+            else if (message.startsWith("DEAD:")) {
+                String dead = message.split(":")[1];
+                if (!rankings.contains(dead)) rankings.add(dead);
+                if (localPlayer != null && dead.equals(localPlayer.getName())) {
+                    isSpectator = true;
+                }
             }
-            repaint();
+            else if (message.startsWith("WINNER:")) {
+                String winner = message.split(":")[1];
+                if (!rankings.contains(winner)) rankings.add(0, winner);
+                gameOver = true;
+                SwingUtilities.invokeLater(() -> showGameOver());
+            }
+            else if (message.equals("START_GAME")) {
+                gameStarted = true;
+                gameOver = false;
+                isSpectator = false;
+                swordPickedUp = false;
+                rankings.clear();
+                sword.reset();
+                repaint();
+            }
+            else if (message.startsWith("WAITING:")) {
+                // optional: แสดงบน console เฉยๆ
+                System.out.println("Waiting players: " + message.split(":")[1] + "/3");
+            }
+        } catch (Exception ex) {
+            System.err.println("processServerMessage error: " + ex.getMessage());
         }
     }
 
-    @Override
-    protected void paintComponent(Graphics g) {
+    private void showGameOver() {
+        removeAll();
+        add(new GameOverPanel(rankings, client));
+        revalidate();
+        repaint();
+    }
+
+    @Override protected void paintComponent(Graphics g) {
         super.paintComponent(g);
+        if (background != null) g.drawImage(background, 0, 0, getWidth(), getHeight(), this);
 
-        if (background != null) {
-            g.drawImage(background, 0, 0, getWidth(), getHeight(), this);
-        } else {
-            g.setColor(Color.BLACK);
-            g.fillRect(0, 0, getWidth(), getHeight());
+        if (!swordPickedUp) sword.draw(g);
+        for (Player p : otherPlayers.values()) p.draw(g);
+        if (localPlayer != null) localPlayer.draw(g);
+
+        // HUD
+        g.setFont(new Font("Arial", Font.BOLD, 18));
+        if (!gameStarted && !gameOver) {
+            g.setColor(Color.RED);
+            g.drawString("Waiting for players (3 required)", 230, 70);
         }
-
-        // ✅ วาดดาบ (ถ้ายังไม่ถูกหยิบ)
-        if (!swordPickedUp) {
-            sword.draw(g);
-        }
-
-        for (Player player : otherPlayers.values()) {
-            player.draw(g);
-        }
-
-        if (localPlayer != null) {
-            localPlayer.draw(g);
-        }
-
-        g.setColor(Color.WHITE);
-        g.setFont(new Font("Arial", Font.PLAIN, 12));
-        if (localPlayer != null) {
-            g.drawString("Pos: (" + localPlayer.getX() + "," + localPlayer.getY() + ")", 10, 580);
-            g.drawString("Players: " + (otherPlayers.size() + 1), 120, 580);
-            if (localPlayer.hasSword()) {
-                g.setColor(Color.YELLOW);
-                g.drawString("🗡️ Has Sword", 240, 580);
-            }
+        if (isSpectator && !gameOver) {
+            g.setColor(Color.WHITE);
+            g.drawString("You are DEAD - Spectating...", 260, 100);
         }
     }
 
     @Override public void keyPressed(KeyEvent e) {
-        if (localPlayer == null) return;
+        if (localPlayer == null || !gameStarted || gameOver || isSpectator) return;
         switch (e.getKeyCode()) {
             case KeyEvent.VK_A, KeyEvent.VK_LEFT -> localPlayer.setMovingLeft(true);
             case KeyEvent.VK_D, KeyEvent.VK_RIGHT -> localPlayer.setMovingRight(true);
@@ -202,9 +194,8 @@ public class GamePanel extends JPanel implements KeyListener {
             case KeyEvent.VK_S, KeyEvent.VK_DOWN -> localPlayer.setMovingDown(true);
         }
     }
-
     @Override public void keyReleased(KeyEvent e) {
-        if (localPlayer == null) return;
+        if (localPlayer == null || !gameStarted || gameOver || isSpectator) return;
         switch (e.getKeyCode()) {
             case KeyEvent.VK_A, KeyEvent.VK_LEFT -> localPlayer.setMovingLeft(false);
             case KeyEvent.VK_D, KeyEvent.VK_RIGHT -> localPlayer.setMovingRight(false);
@@ -212,6 +203,5 @@ public class GamePanel extends JPanel implements KeyListener {
             case KeyEvent.VK_S, KeyEvent.VK_DOWN -> localPlayer.setMovingDown(false);
         }
     }
-
     @Override public void keyTyped(KeyEvent e) {}
 }

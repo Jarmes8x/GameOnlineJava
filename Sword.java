@@ -5,77 +5,42 @@ import javax.imageio.ImageIO;
 public class Sword {
     private int x, y;
     private boolean pickedUp = false;
-    private BufferedImage swordImage;
-    private final int WIDTH = 40;
-    private final int HEIGHT = 40;
+    private BufferedImage img;
+    private final int W = 40, H = 40;
     private final int PICKUP_RANGE = 50;
 
     public Sword(int x, int y) {
-        this.x = x;
-        this.y = y;
-        loadSwordImage();
-    }
-
-    private void loadSwordImage() {
+        this.x = x; this.y = y;
         try {
-            var stream = getClass().getResourceAsStream("/assets/8.png");
-            if (stream != null) {
-                swordImage = ImageIO.read(stream);
-                System.out.println("✅ Loaded sword image");
-            } else {
-                System.err.println("❌ Cannot find 8.png");
-            }
-        } catch (Exception e) {
-            System.err.println("❌ Error loading sword image");
-            e.printStackTrace();
-        }
+            var s = getClass().getResourceAsStream("/assets/8.png");
+            if (s != null) img = ImageIO.read(s);
+        } catch (Exception ignored) {}
     }
 
     public void draw(Graphics g) {
-        if (!pickedUp) {
-            if (swordImage != null) {
-                g.drawImage(swordImage, x, y, WIDTH, HEIGHT, null);
-            } else {
-                // วาดดาบสีทองถ้าไม่มีรูป
-                g.setColor(new Color(255, 215, 0));
-                int[] xPoints = {x + WIDTH/2, x + WIDTH/2 + 5, x + WIDTH/2, x + WIDTH/2 - 5};
-                int[] yPoints = {y, y + HEIGHT - 10, y + HEIGHT, y + HEIGHT - 10};
-                g.fillPolygon(xPoints, yPoints, 4);
-                
-                g.setColor(new Color(139, 69, 19));
-                g.fillRect(x + WIDTH/2 - 3, y + HEIGHT - 10, 6, 10);
-            }
-
-            // วาดเอฟเฟกต์เรืองแสง
-            g.setColor(new Color(255, 255, 0, 100));
-            g.fillOval(x - 5, y - 5, WIDTH + 10, HEIGHT + 10);
+        if (pickedUp) return;
+        if (img != null) {
+            g.drawImage(img, x, y, W, H, null);
+        } else {
+            // fallback: diamond + glow
+            g.setColor(new Color(255, 215, 0));
+            int[] xs = {x+W/2, x+W, x+W/2, x};
+            int[] ys = {y, y+H/2, y+H, y+H/2};
+            g.fillPolygon(xs, ys, 4);
+            g.setColor(new Color(255,255,0,80));
+            g.fillOval(x-6, y-6, W+12, H+12);
         }
     }
 
-    public boolean isInRange(int playerX, int playerY) {
+    public boolean isInRange(int px, int py) {
         if (pickedUp) return false;
-        
-        int centerX = x + WIDTH / 2;
-        int centerY = y + HEIGHT / 2;
-        int playerCenterX = playerX + 32;
-        int playerCenterY = playerY + 32;
-        
-        double distance = Math.sqrt(
-            Math.pow(centerX - playerCenterX, 2) + 
-            Math.pow(centerY - playerCenterY, 2)
-        );
-        
-        return distance <= PICKUP_RANGE;
+        int cx = x + W/2, cy = y + H/2;
+        int pcx = px + 32, pcy = py + 32;
+        double d = Math.hypot(cx - pcx, cy - pcy);
+        return d <= PICKUP_RANGE;
     }
 
-    public void pickup() {
-        pickedUp = true;
-    }
-
-    public boolean isPickedUp() {
-        return pickedUp;
-    }
-
-    public int getX() { return x; }
-    public int getY() { return y; }
+    public void pickup() { pickedUp = true; }
+    public void reset()  { pickedUp = false; }
+    public boolean isPickedUp() { return pickedUp; }
 }
