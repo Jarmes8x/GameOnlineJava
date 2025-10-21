@@ -12,8 +12,10 @@ public class Sword {
     public Sword(int x, int y) {
         this.x = x; this.y = y;
         try {
-            var s = getClass().getResourceAsStream("/assets/player/8.png");
-            if (s != null) img = ImageIO.read(s);
+            var s = getClass().getResourceAsStream("/assets/player/sword.png");
+            if (s != null) {
+                img = ImageIO.read(s);
+            }
         } catch (Exception ignored) {}
     }
 
@@ -22,7 +24,6 @@ public class Sword {
         if (img != null) {
             g.drawImage(img, x, y, W, H, null);
         } else {
-            // fallback: diamond + glow
             g.setColor(new Color(255, 215, 0));
             int[] xs = {x+W/2, x+W, x+W/2, x};
             int[] ys = {y, y+H/2, y+H, y+H/2};

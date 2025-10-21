@@ -11,18 +11,22 @@ public class MainMenuPanel extends JPanel {
         setLayout(null);
         setPreferredSize(new Dimension(800, 600));
 
-        background = new ImageIcon("assets/pixel-art.png").getImage();
+        try {
+            background = new ImageIcon(getClass().getResource("/assets/pixel-art.png")).getImage();
+        } catch (Exception e) {
+            System.err.println("MainMenu background not found.");
+        }
 
-        JButton join = styled("JOIN");     join.setBounds(325, 220, 150, 40);
-        JButton set  = styled("Setting");  set.setBounds(325, 270, 150, 40);
-        JButton cred = styled("Credit");   cred.setBounds(325, 320, 150, 40);
+        JButton join = styled("JOIN");      join.setBounds(325, 220, 150, 40);
+        JButton set  = styled("Setting");   set.setBounds(325, 270, 150, 40);
+        JButton cred = styled("Credit");    cred.setBounds(325, 320, 150, 40);
 
         join.addActionListener(e -> onJoin());
         set.addActionListener(e -> JOptionPane.showMessageDialog(this,
                 "Settings\n\nSound: ON\nMusic: ON\nDifficulty: Normal", "Settings",
                 JOptionPane.INFORMATION_MESSAGE));
         cred.addActionListener(e -> JOptionPane.showMessageDialog(this,
-                "PvP Fighting Game\n\nDeveloped by: Your Team\nVersion: 1.0\n\n© 2025",
+                "PvP Fighting Game\n\nDeveloped by: You!\nVersion: 1.0\n\n© 2025",
                 "Credits", JOptionPane.INFORMATION_MESSAGE));
 
         add(join); add(set); add(cred);
@@ -44,7 +48,9 @@ public class MainMenuPanel extends JPanel {
 
     private void onJoin() {
         String name = JOptionPane.showInputDialog(this, "Enter your fighter name:");
-        if (name != null && !name.isEmpty()) client.connectToServer(name);
+        if (name != null && !name.trim().isEmpty()) {
+            client.showCharacterSelection(name.trim());
+        }
     }
 
     @Override protected void paintComponent(Graphics g) {

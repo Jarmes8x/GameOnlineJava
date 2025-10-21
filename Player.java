@@ -5,29 +5,23 @@ import javax.imageio.ImageIO;
 public class Player {
     private String name;
     private int x, y, hp;
-
-    private BufferedImage[] walkFrames; // 8 frames (4 ทิศ x 2 เฟรม)
+    private BufferedImage[] walkFrames;
     private int currentFrame = 0;
     private int animationCounter = 0;
     private static final int ANIMATION_SPEED = 10;
     private static final int FRAME_COUNT = 8;
-
     private int speed = 5;
     private boolean movingLeft, movingRight, movingUp, movingDown;
-
     private final boolean isLocalPlayer;
-
     private enum Direction { LEFT, RIGHT, UP, DOWN, IDLE }
     private Direction facing = Direction.DOWN;
-
     private int drawWidth = 64, drawHeight = 64;
-
-    // smoothing สำหรับ remote
     private int targetX, targetY;
     private float smoothX, smoothY;
     private static final float LERP_SPEED = 0.3f;
-
     private boolean hasSword = false;
+    private boolean isAlive = true;
+    private boolean isReady = false;
 
     private static final String[] FRAME_FILENAMES = {
             "boy_down_1.png", "boy_down_2.png",
@@ -36,16 +30,11 @@ public class Player {
             "boy_up_1.png", "boy_up_2.png"
     };
 
-    public Player(String name, String spriteBasePath) {
-        this(name, spriteBasePath, false);
-    }
-
     public Player(String name, String spriteBasePath, boolean isLocalPlayer) {
         this.name = name;
         this.x = 100; this.y = 400; this.hp = 100;
         this.isLocalPlayer = isLocalPlayer;
-
-        targetX = x; targetY = y; smoothX = x; smoothY = y;
+        this.targetX = x; this.targetY = y; this.smoothX = x; this.smoothY = y;
         loadFrames(spriteBasePath);
     }
 
@@ -63,14 +52,16 @@ public class Player {
                 }
             }
         } catch (Exception e) {
-            System.err.println("❌ Error loading sprites");
+            System.err.println("❌ Error loading sprites from path: " + basePath);
             e.printStackTrace();
         }
     }
 
-    public void syncFromServer(int x, int y, int hp, boolean hasSword) {
+    public void syncFromServer(int x, int y, int hp, boolean hasSword, boolean isAlive, boolean isReady) {
         this.hp = hp;
         this.hasSword = hasSword;
+        this.isAlive = isAlive;
+        this.isReady = isReady;
         if (!isLocalPlayer) {
             this.targetX = x;
             this.targetY = y;
@@ -78,7 +69,7 @@ public class Player {
     }
 
     public void updateMovement(int screenWidth, int screenHeight) {
-        if (!isLocalPlayer || isDead()) return;
+        if (!isLocalPlayer || !isAlive) return;
         if (movingLeft)  { x -= speed; facing = Direction.LEFT; }
         if (movingRight) { x += speed; facing = Direction.RIGHT; }
         if (movingUp)    { y -= speed; facing = Direction.UP; }
@@ -104,39 +95,22 @@ public class Player {
             animationCounter++;
             if (animationCounter >= ANIMATION_SPEED) {
                 animationCounter = 0;
-                currentFrame = (currentFrame + 1) % 2; // 2 เฟรมต่อทิศ
+                currentFrame = (currentFrame + 1) % 2;
             }
         } else {
             animationCounter = 0;
             currentFrame = 0;
         }
     }
-
-    public boolean isMoving() { return movingLeft || movingRight || movingUp || movingDown; }
-    public boolean isDead()   { return hp <= 0; }
-
-    public void setMovingLeft(boolean v)  { movingLeft  = v; if (v) facing = Direction.LEFT; }
-    public void setMovingRight(boolean v) { movingRight = v; if (v) facing = Direction.RIGHT; }
-    public void setMovingUp(boolean v)    { movingUp    = v; if (v) facing = Direction.UP; }
-    public void setMovingDown(boolean v)  { movingDown  = v; if (v) facing = Direction.DOWN; }
-
-    public String getMovementData() {
-        StringBuilder sb = new StringBuilder();
-        if (movingLeft)  sb.append("L");
-        if (movingRight) sb.append("R");
-        if (movingUp)    sb.append("U");
-        if (movingDown)  sb.append("D");
-        return sb.toString();
-    }
-
-    public void pickupSword() { hasSword = true; }
-    public boolean hasSword() { return hasSword; }
-
+    
     public void draw(Graphics g) {
-        if (isDead()) return;
+        if (!isAlive) return;
+
+        Graphics2D g2d = (Graphics2D) g.create();
+        g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 
         BufferedImage frame = null;
-        int idx = currentFrame; // 0/1
+        int idx = currentFrame;
         switch (facing) {
             case LEFT  -> frame = (isMoving() ? walkFrames[2 + idx] : walkFrames[2]);
             case RIGHT -> frame = (isMoving() ? walkFrames[4 + idx] : walkFrames[4]);
@@ -145,20 +119,21 @@ public class Player {
             default    -> frame = walkFrames[0];
         }
 
-        if (frame != null) g.drawImage(frame, x, y, drawWidth, drawHeight, null);
-        else {
+        if (frame != null) {
+            g2d.drawImage(frame, x, y, drawWidth, drawHeight, null);
+        } else {
             g.setColor(isLocalPlayer ? Color.GREEN : Color.RED);
             g.fillRect(x, y, drawWidth, drawHeight);
         }
+        g2d.dispose();
 
-        // sword in hand (simple rect)
         if (hasSword) {
             g.setColor(new Color(255, 215, 0));
             int sx=0, sy=0;
             switch (facing) {
                 case RIGHT -> { sx = x + drawWidth;   sy = y + drawHeight/2; }
-                case LEFT  -> { sx = x - 25;          sy = y + drawHeight/2; }
-                case UP    -> { sx = x + drawWidth/2; sy = y - 25; }
+                case LEFT  -> { sx = x - 5;           sy = y + drawHeight/2; }
+                case UP    -> { sx = x + drawWidth/2; sy = y - 5; }
                 case DOWN  -> { sx = x + drawWidth/2; sy = y + drawHeight; }
             }
             g.fillRect(sx, sy, 5, 25);
@@ -166,15 +141,14 @@ public class Player {
             g.fillRect(sx, sy, 5, 8);
         }
 
-        // HP bar
         g.setColor(Color.BLACK);
-        g.fillRect(x - 2, y - 12, 104, 9);
+        g.fillRect(x, y - 12, drawWidth, 9);
         g.setColor(Color.DARK_GRAY);
-        g.fillRect(x, y - 10, 100, 5);
+        g.fillRect(x + 2, y - 10, drawWidth - 4, 5);
         g.setColor(hp > 30 ? Color.GREEN : (hp > 15 ? Color.YELLOW : Color.RED));
-        g.fillRect(x, y - 10, Math.max(0, Math.min(100, hp)), 5);
+        int hpBarWidth = (int) ((drawWidth - 4) * (hp / 100.0));
+        g.fillRect(x + 2, y - 10, Math.max(0, hpBarWidth), 5);
 
-        // name
         g.setColor(Color.WHITE);
         g.setFont(new Font("Arial", Font.BOLD, 12));
         FontMetrics fm = g.getFontMetrics();
@@ -182,8 +156,15 @@ public class Player {
         g.drawString(name, x + (drawWidth - w)/2, y - 15);
     }
 
+    public boolean isMoving() { return movingLeft || movingRight || movingUp || movingDown; }
+    public boolean isAlive() { return isAlive; }
+    public boolean isReady() { return isReady; }
+    public void setMovingLeft(boolean v)  { movingLeft  = v; if (v) facing = Direction.LEFT; }
+    public void setMovingRight(boolean v) { movingRight = v; if (v) facing = Direction.RIGHT; }
+    public void setMovingUp(boolean v)    { movingUp    = v; if (v) facing = Direction.UP; }
+    public void setMovingDown(boolean v)  { movingDown  = v; if (v) facing = Direction.DOWN; }
+    public boolean hasSword() { return hasSword; }
     public int getX() { return x; }
     public int getY() { return y; }
-    public int getHp() { return hp; }
     public String getName() { return name; }
 }

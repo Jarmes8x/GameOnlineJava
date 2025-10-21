@@ -2,33 +2,32 @@ import java.io.*;
 import java.net.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.stream.Collectors;
+import java.awt.Point;
 
 public class Server {
     private static final int PORT = 12345;
-
-    private static final Map<String, PlayerState> players =
-            new ConcurrentHashMap<>();
-    private static final Set<PrintWriter> clientWriters =
-            Collections.newSetFromMap(new ConcurrentHashMap<>());
-
+    private static final Map<String, PlayerState> players = new ConcurrentHashMap<>();
+    private static final List<SwordState> swords = new CopyOnWriteArrayList<>();
+    private static final Set<PrintWriter> clientWriters = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static final int REQUIRED_PLAYERS = 3;
     private static volatile boolean gameStarted = false;
-
-    private static final int SWORD_X = 380, SWORD_Y = 350, SWORD_RANGE = 50;
-    private static volatile boolean swordPickedUp = false;
-    private static volatile String swordOwner = null;
+    private static final List<Point> graves = new CopyOnWriteArrayList<>();
 
     public static void main(String[] args) throws IOException {
         ServerSocket serverSocket = new ServerSocket(PORT);
         System.out.println("Battle Server running on port " + PORT);
 
-        // broadcaster
         new Thread(() -> {
             try {
                 while (true) {
-                    Thread.sleep(60);
-                    broadcastAllStates();
-                    if (gameStarted) checkWinner();
+                    Thread.sleep(50);
+                    if (!gameStarted) {
+                        checkGameStart();
+                    } else {
+                        checkWinner();
+                    }
+                    broadcastFullState();
                 }
             } catch (InterruptedException ignored) {}
         }, "StateBroadcaster").start();
@@ -41,6 +40,7 @@ public class Server {
         private PrintWriter out;
         private BufferedReader in;
         private String playerName;
+        private String characterId;
 
         ClientHandler(Socket s) { this.socket = s; }
 
@@ -48,51 +48,67 @@ public class Server {
             try {
                 out = new PrintWriter(socket.getOutputStream(), true);
                 in  = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-                clientWriters.add(out);
 
-                playerName = in.readLine();
-                if (playerName == null || playerName.isEmpty()) return;
+                String selectionMessage = in.readLine();
+                if (selectionMessage == null || !selectionMessage.startsWith("SELECT:")) { return; }
+
+                String[] parts = selectionMessage.split(":");
+                this.playerName = parts[1];
+                this.characterId = parts[2];
+
+                if (isCharacterTaken(characterId)) {
+                    System.out.println("REJECT: " + playerName + " tried to pick " + characterId + " (taken).");
+                    out.println("ERROR:TAKEN");
+                    return;
+                }
+                
+                out.println("SUCCESS");
+                clientWriters.add(out);
 
                 Random r = new Random();
                 int sx = 120 + r.nextInt(520);
                 int sy = 320 + r.nextInt(120);
-                players.put(playerName, new PlayerState(sx, sy, 100, false, true));
-
-                System.out.println("JOIN: " + playerName + " (" + players.size() + ")");
-
-                if (!gameStarted && countAlive() >= REQUIRED_PLAYERS) {
-                    gameStarted = true;
-                    swordPickedUp = false;
-                    swordOwner = null;
-                    broadcast("START_GAME");
-                } else {
-                    broadcast("WAITING:" + players.size());
-                }
+                players.put(playerName, new PlayerState(sx, sy, 100, false, true, characterId));
+                System.out.println("JOIN: " + playerName + " as " + characterId + " (" + players.size() + ")");
 
                 String msg;
-                while ((msg = in.readLine()) != null) handleAction(playerName, msg);
+                while ((msg = in.readLine()) != null) {
+                    handleAction(playerName, msg);
+                }
 
             } catch (IOException ignored) {
             } finally {
-                PlayerState ps = players.remove(playerName);
-                if (ps != null && ps.isAlive) {
-                    ps.isAlive = false;
-                    broadcast("DEAD:" + playerName);
-                }
-                if (playerName != null && playerName.equals(swordOwner)) {
-                    swordOwner = null;
-                    swordPickedUp = false;
+                if (playerName != null) {
+                    players.remove(playerName);
+                    System.out.println("LEAVE: " + playerName + " (" + players.size() + ")");
                 }
                 clientWriters.remove(out);
                 try { socket.close(); } catch (IOException ignored) {}
-                if (gameStarted) checkWinner();
             }
         }
     }
 
+    private static synchronized boolean isCharacterTaken(String charId) {
+        if (gameStarted) return false;
+        for (PlayerState p : players.values()) {
+            if (p.characterId.equals(charId)) { return true; }
+        }
+        return false;
+    }
+
     private static void handleAction(String name, String action) {
         PlayerState p = players.get(name);
-        if (p == null || !p.isAlive) return;
+        if (p == null) return;
+
+        if (action.equals("READY")) {
+            if (!gameStarted) {
+                p.isReady = !p.isReady;
+                System.out.println("STATUS: " + name + " is now " + (p.isReady ? "Ready" : "Not Ready"));
+            }
+            return;
+        }
+
+        if (!p.isAlive || !gameStarted) return;
 
         if (action.startsWith("MOVE:")) {
             String[] parts = action.split(":");
@@ -102,77 +118,135 @@ public class Server {
                     p.y = Integer.parseInt(parts[2]);
                 } catch (NumberFormatException ignored) {}
             }
-        }
-        else if (action.equals("PICKUP_SWORD")) {
-            if (!swordPickedUp) {
-                int px = p.x + 32, py = p.y + 32;
-                int cx = SWORD_X + 20, cy = SWORD_Y + 20;
-                double dist = Math.hypot(px - cx, py - cy);
-                if (dist <= SWORD_RANGE) {
-                    p.hasSword = true;
-                    swordPickedUp = true;
-                    swordOwner = name;
-                    broadcast("SWORD_PICKED:" + name);
-                }
-            }
-        }
-        else if (action.equals("ATTACK")) {
-            if (p.hasSword && p.hp > 0) {
-                for (Map.Entry<String, PlayerState> e : players.entrySet()) {
-                    String other = e.getKey();
-                    PlayerState q = e.getValue();
-                    if (other.equals(name) || !q.isAlive || q.hp <= 0) continue;
-                    if (Math.abs(p.x - q.x) < 50 && Math.abs(p.y - q.y) < 50) {
-                        q.hp -= 10;
-                        if (q.hp <= 0) {
-                            q.hp = 0; q.isAlive = false;
-                            broadcast("DEAD:" + other);
+        } else if (action.startsWith("PICKUP_SWORD:")) {
+            try {
+                int swordIndex = Integer.parseInt(action.split(":")[1]);
+                if (!p.hasSword && swords.size() > swordIndex) {
+                    SwordState sword = swords.get(swordIndex);
+                    if (!sword.isPickedUp) {
+                        int px = p.x + 32, py = p.y + 32;
+                        int cx = sword.x + 20, cy = sword.y + 20;
+                        if (Math.hypot(px - cx, py - cy) <= 50) {
+                            sword.isPickedUp = true;
+                            sword.ownerName = name;
+                            p.hasSword = true;
                         }
                     }
                 }
-                checkWinner();
+            } catch (Exception ignored) {}
+        } else if (action.equals("ATTACK")) {
+            if (p.hasSword && p.hp > 0) {
+                boolean hitSomeone = false;
+                for (Map.Entry<String, PlayerState> e : players.entrySet()) {
+                    String otherName = e.getKey();
+                    PlayerState otherPlayer = e.getValue();
+                    if (otherName.equals(name) || !otherPlayer.isAlive) continue;
+
+                    if (Math.abs(p.x - otherPlayer.x) < 70 && Math.abs(p.y - otherPlayer.y) < 70) {
+                        otherPlayer.hp -= 25;
+                        hitSomeone = true;
+                        if (otherPlayer.hp <= 0) {
+                            otherPlayer.hp = 0;
+                            otherPlayer.isAlive = false;
+                            graves.add(new Point(otherPlayer.x, otherPlayer.y));
+                        }
+                        break;
+                    }
+                }
+                if (hitSomeone) {
+                    p.hasSword = false;
+                    for (SwordState s : swords) {
+                        if (name.equals(s.ownerName)) {
+                            Random r = new Random();
+                            s.x = 100 + r.nextInt(600);
+                            s.y = 250 + r.nextInt(200);
+                            s.isPickedUp = false;
+                            s.ownerName = null;
+                            break;
+                        }
+                    }
+                }
             }
         }
     }
 
-    private static void broadcastAllStates() {
+    private static synchronized void checkGameStart() {
+        if (gameStarted || players.size() < REQUIRED_PLAYERS) return;
+
+        boolean allReady = true;
+        for (PlayerState p : players.values()) {
+            if (!p.isReady) {
+                allReady = false;
+                break;
+            }
+        }
+
+        if (allReady) {
+            gameStarted = true;
+            graves.clear();
+            for (PlayerState p : players.values()) {
+                p.hp = 100;
+                p.isAlive = true;
+                p.hasSword = false;
+            }
+            swords.clear();
+            Random r = new Random();
+            int swordsToSpawn = Math.max(1, players.size() - 1);
+            for (int i = 0; i < swordsToSpawn; i++) {
+                int sx = 100 + r.nextInt(600);
+                int sy = 250 + r.nextInt(200);
+                swords.add(new SwordState(sx, sy));
+            }
+            broadcast("START_GAME");
+        }
+    }
+    
+    private static void broadcastFullState() {
         if (players.isEmpty()) return;
         StringBuilder sb = new StringBuilder("STATE");
+        
         for (Map.Entry<String, PlayerState> e : players.entrySet()) {
             PlayerState ps = e.getValue();
             sb.append(":").append(e.getKey())
-                    .append(":").append(ps.x)
-                    .append(":").append(ps.y)
-                    .append(":").append(ps.hp)
-                    .append(":").append(ps.hasSword);
+              .append(",").append(ps.x).append(",").append(ps.y)
+              .append(",").append(ps.hp).append(",").append(ps.hasSword)
+              .append(",").append(ps.characterId).append(",").append(ps.isAlive)
+              .append(",").append(ps.isReady);
         }
+
+        sb.append("|SWORDS");
+        for (SwordState s : swords) {
+            sb.append(":").append(s.x).append(",").append(s.y).append(",").append(s.isPickedUp);
+        }
+
+        sb.append("|GRAVES");
+        for (Point g : graves) {
+            sb.append(":").append(g.x).append(",").append(g.y);
+        }
+        
         broadcast(sb.toString());
     }
 
     private static void broadcast(String msg) {
-        for (PrintWriter w : clientWriters) w.println(msg);
+        for (PrintWriter w : clientWriters) {
+            w.println(msg);
+        }
     }
-
-    private static int countAlive() {
-        int c = 0;
-        for (PlayerState ps : players.values()) if (ps.isAlive && ps.hp > 0) c++;
-        return c;
-    }
-
+    
     private static void checkWinner() {
         if (!gameStarted) return;
-        int alive = countAlive();
-        if (alive > 1) return;
-        if (alive == 0) return;
+        
+        List<Map.Entry<String, PlayerState>> alivePlayers = players.entrySet().stream()
+            .filter(entry -> entry.getValue().isAlive)
+            .collect(Collectors.toList());
 
-        String winner = null;
-        for (Map.Entry<String, PlayerState> e : players.entrySet()) {
-            PlayerState ps = e.getValue();
-            if (ps.isAlive && ps.hp > 0) { winner = e.getKey(); break; }
-        }
-        if (winner != null) {
-            broadcast("WINNER:" + winner);
-            for (PlayerState ps : players.values()) ps.isAlive = false; // lock round
+        if (alivePlayers.size() <= 1 && players.size() >= REQUIRED_PLAYERS) {
+            String winnerName = "NO ONE";
+            if (alivePlayers.size() == 1) {
+                winnerName = alivePlayers.get(0).getKey();
+            }
+
+            broadcast("WINNER:" + winnerName);
             gameStarted = false;
         }
     }
@@ -182,9 +256,13 @@ class PlayerState {
     int x, y, hp;
     boolean hasSword;
     boolean isAlive;
+    String characterId;
+    boolean isReady;
 
-    PlayerState(int x, int y, int hp, boolean hasSword, boolean isAlive) {
+    PlayerState(int x, int y, int hp, boolean hasSword, boolean isAlive, String characterId) {
         this.x = x; this.y = y; this.hp = hp;
         this.hasSword = hasSword; this.isAlive = isAlive;
+        this.characterId = characterId;
+        this.isReady = false;
     }
 }
