@@ -12,7 +12,7 @@ public class Sword {
     public Sword(int x, int y) {
         this.x = x; this.y = y;
         try {
-            var s = getClass().getResourceAsStream("/assets/8.png");
+            var s = getClass().getResourceAsStream("/assets/player/8.png");
             if (s != null) img = ImageIO.read(s);
         } catch (Exception ignored) {}
     }
