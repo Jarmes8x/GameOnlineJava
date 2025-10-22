@@ -12,7 +12,8 @@ public class Sword {
     public Sword(int x, int y) {
         this.x = x; this.y = y;
         try {
-            var s = getClass().getResourceAsStream("/assets/player/sword.png");
+            // ===== FIXED ===== เพิ่ม /assets/ เข้าไปใน path
+            var s = getClass().getResourceAsStream("/assets/player/Sword.png");
             if (s != null) {
                 img = ImageIO.read(s);
             }

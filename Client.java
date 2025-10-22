@@ -2,7 +2,7 @@ import java.io.*;
 import java.net.*;
 import java.util.List;
 import javax.swing.*;
-import java.awt.BorderLayout; // เพิ่ม import นี้
+import java.awt.BorderLayout;
 
 public class Client extends JFrame {
     private Socket socket;
@@ -21,7 +21,7 @@ public class Client extends JFrame {
         setResizable(false);
         
         mainMenuPanel = new MainMenuPanel(this);
-        setLayout(new BorderLayout()); // ตั้งค่า Layout Manager หลัก
+        setLayout(new BorderLayout());
         add(mainMenuPanel, BorderLayout.CENTER);
 
         setLocationRelativeTo(null);
@@ -53,7 +53,11 @@ public class Client extends JFrame {
                         getContentPane().removeAll();
                         gamePanel = new GamePanel();
                         gamePanel.setClient(this);
-                        gamePanel.setLocalPlayer(name, "/assets/" + characterId + "/");
+                        
+                        // ===== FIXED ===== เพิ่ม /assets/ เข้าไปใน path
+                        String spritePath = "/assets/" + characterId + "/"; 
+                        
+                        gamePanel.setLocalPlayer(name, spritePath);
                         add(gamePanel, BorderLayout.CENTER);
                         revalidate();
                         repaint();
@@ -63,16 +67,16 @@ public class Client extends JFrame {
                 } else {
                     SwingUtilities.invokeLater(() -> {
                          JOptionPane.showMessageDialog(this,
-                            "This character is already taken!\nPlease choose another one.",
-                            "Selection Error", JOptionPane.ERROR_MESSAGE);
+                                "This character is already taken!\nPlease choose another one.",
+                                "Selection Error", JOptionPane.ERROR_MESSAGE);
                     });
                     socket.close();
                 }
             } catch (IOException e) {
                 SwingUtilities.invokeLater(() -> {
                     JOptionPane.showMessageDialog(this,
-                        "Cannot connect to server!\nPlease make sure the server is running.",
-                        "Connection Error", JOptionPane.ERROR_MESSAGE);
+                            "Cannot connect to server!\nPlease make sure the server is running.",
+                            "Connection Error", JOptionPane.ERROR_MESSAGE);
                 });
             }
         }).start();

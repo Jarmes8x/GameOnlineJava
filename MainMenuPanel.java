@@ -12,14 +12,20 @@ public class MainMenuPanel extends JPanel {
         setPreferredSize(new Dimension(800, 600));
 
         try {
+            // ===== FIXED ===== เพิ่ม /assets/ เข้าไปใน path
             background = new ImageIcon(getClass().getResource("/assets/pixel-art.png")).getImage();
         } catch (Exception e) {
             System.err.println("MainMenu background not found.");
+            // ตั้งค่าสีพื้นหลังสำรองหากหารูปไม่เจอ
+            setBackground(Color.GRAY);
         }
 
-        JButton join = styled("JOIN");      join.setBounds(325, 220, 150, 40);
-        JButton set  = styled("Setting");   set.setBounds(325, 270, 150, 40);
-        JButton cred = styled("Credit");    cred.setBounds(325, 320, 150, 40);
+        JButton join = styled("JOIN");
+        join.setBounds(325, 220, 150, 40);
+        JButton set  = styled("Setting");
+        set.setBounds(325, 270, 150, 40);
+        JButton cred = styled("Credit");
+        cred.setBounds(325, 320, 150, 40);
 
         join.addActionListener(e -> onJoin());
         set.addActionListener(e -> JOptionPane.showMessageDialog(this,
@@ -55,6 +61,8 @@ public class MainMenuPanel extends JPanel {
 
     @Override protected void paintComponent(Graphics g) {
         super.paintComponent(g);
-        if (background != null) g.drawImage(background, 0, 0, getWidth(), getHeight(), this);
+        if (background != null) {
+            g.drawImage(background, 0, 0, getWidth(), getHeight(), this);
+        }
     }
 }

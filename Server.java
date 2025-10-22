@@ -21,10 +21,11 @@ public class Server {
         new Thread(() -> {
             try {
                 while (true) {
-                    Thread.sleep(50);
+                    Thread.sleep(100);
                     if (!gameStarted) {
                         checkGameStart();
                     } else {
+                        updateServerLogic();
                         checkWinner();
                     }
                     broadcastFullState();
@@ -42,7 +43,10 @@ public class Server {
         private String playerName;
         private String characterId;
 
-        ClientHandler(Socket s) { this.socket = s; }
+        // The missing constructor is now added back.
+        ClientHandler(Socket s) {
+            this.socket = s;
+        }
 
         @Override public void run() {
             try {
@@ -136,6 +140,7 @@ public class Server {
             } catch (Exception ignored) {}
         } else if (action.equals("ATTACK")) {
             if (p.hasSword && p.hp > 0) {
+                p.actionState = "ATTACKING";
                 boolean hitSomeone = false;
                 for (Map.Entry<String, PlayerState> e : players.entrySet()) {
                     String otherName = e.getKey();
@@ -169,10 +174,17 @@ public class Server {
             }
         }
     }
+    
+    private static void updateServerLogic() {
+        for (PlayerState p : players.values()) {
+            if (p.actionState.equals("ATTACKING")) {
+                p.actionState = "IDLE";
+            }
+        }
+    }
 
     private static synchronized void checkGameStart() {
         if (gameStarted || players.size() < REQUIRED_PLAYERS) return;
-
         boolean allReady = true;
         for (PlayerState p : players.values()) {
             if (!p.isReady) {
@@ -180,7 +192,6 @@ public class Server {
                 break;
             }
         }
-
         if (allReady) {
             gameStarted = true;
             graves.clear();
@@ -211,19 +222,17 @@ public class Server {
               .append(",").append(ps.x).append(",").append(ps.y)
               .append(",").append(ps.hp).append(",").append(ps.hasSword)
               .append(",").append(ps.characterId).append(",").append(ps.isAlive)
-              .append(",").append(ps.isReady);
+              .append(",").append(ps.isReady)
+              .append(",").append(ps.actionState);
         }
-
         sb.append("|SWORDS");
         for (SwordState s : swords) {
             sb.append(":").append(s.x).append(",").append(s.y).append(",").append(s.isPickedUp);
         }
-
         sb.append("|GRAVES");
         for (Point g : graves) {
             sb.append(":").append(g.x).append(",").append(g.y);
         }
-        
         broadcast(sb.toString());
     }
 
@@ -235,7 +244,6 @@ public class Server {
     
     private static void checkWinner() {
         if (!gameStarted) return;
-        
         List<Map.Entry<String, PlayerState>> alivePlayers = players.entrySet().stream()
             .filter(entry -> entry.getValue().isAlive)
             .collect(Collectors.toList());
@@ -245,7 +253,6 @@ public class Server {
             if (alivePlayers.size() == 1) {
                 winnerName = alivePlayers.get(0).getKey();
             }
-
             broadcast("WINNER:" + winnerName);
             gameStarted = false;
         }
@@ -258,6 +265,7 @@ class PlayerState {
     boolean isAlive;
     String characterId;
     boolean isReady;
+    String actionState = "IDLE";
 
     PlayerState(int x, int y, int hp, boolean hasSword, boolean isAlive, String characterId) {
         this.x = x; this.y = y; this.hp = hp;

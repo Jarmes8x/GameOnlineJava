@@ -21,9 +21,9 @@ public class CharacterSelectionPanel extends JPanel {
         selectionGrid.setOpaque(false);
         selectionGrid.setBorder(BorderFactory.createEmptyBorder(50, 50, 50, 50));
 
-        selectionGrid.add(createCharacterButton("Character 1", "/assets/boy1/boy_down_1.png", "boy1"));
-        selectionGrid.add(createCharacterButton("Character 2", "/assets/boy2/boy_down_1.png", "boy2"));
-        selectionGrid.add(createCharacterButton("Character 3", "/assets/boy3/boy_down_1.png", "boy3"));
+        selectionGrid.add(createCharacterButton("Character 1", "/assets/boy1/preview.png", "boy1"));
+        selectionGrid.add(createCharacterButton("Character 2", "/assets/boy2/preview.png", "boy2"));
+        selectionGrid.add(createCharacterButton("Character 3", "/assets/boy3/preview.png", "boy3"));
         add(selectionGrid, BorderLayout.CENTER);
 
         JPanel bottomPanel = new JPanel();

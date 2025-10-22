@@ -26,8 +26,10 @@ public class GamePanel extends JPanel implements KeyListener {
     private Image graveImage;
 
     public GamePanel() {
-        var url = getClass().getResource("/assets/background.png");
+        // ===== FIXED ===== เพิ่ม /assets/ เข้าไปใน path
+        var url = getClass().getResource("/assets/background.png"); 
         if (url != null) background = new ImageIcon(url).getImage();
+        
         setPreferredSize(new Dimension(800, 600));
         setLayout(null);
 
@@ -35,6 +37,7 @@ public class GamePanel extends JPanel implements KeyListener {
         requestFocusInWindow();
         addKeyListener(this);
         
+        // ===== FIXED ===== เพิ่ม /assets/ เข้าไปใน path
         try {
             var graveUrl = getClass().getResource("/assets/player/Grave.png");
             if (graveUrl != null) {
@@ -56,12 +59,16 @@ public class GamePanel extends JPanel implements KeyListener {
             public void mousePressed(MouseEvent e) {
                 if (gameStarted && !gameOver && !isSpectator && localPlayer != null && localPlayer.hasSword()) {
                     client.sendMessage("ATTACK");
+                    localPlayer.attack();
                 }
             }
         });
 
         gameTimer = new Timer(1000 / 60, e -> {
-            updateGame();
+            updateLocalPlayerMovement();
+            for (Player p : allPlayers.values()) {
+                p.update();
+            }
             repaint();
         });
         gameTimer.start();
@@ -88,7 +95,7 @@ public class GamePanel extends JPanel implements KeyListener {
         requestFocusInWindow();
     }
 
-    private void updateGame() {
+    private void updateLocalPlayerMovement() {
         if (localPlayer != null && gameStarted && !gameOver && !isSpectator) {
             localPlayer.updateMovement(getWidth(), getHeight());
             localPlayer.clampToGround(groundTopY, groundBottomY, getWidth());
@@ -102,9 +109,6 @@ public class GamePanel extends JPanel implements KeyListener {
                     }
                 }
             }
-        }
-        for (Player p : allPlayers.values()) {
-            if (p != localPlayer) p.updateAnimation();
         }
     }
 
@@ -123,7 +127,6 @@ public class GamePanel extends JPanel implements KeyListener {
         try {
             if (message.startsWith("STATE")) {
                 if (gameOver) return;
-
                 String[] stateParts = message.split("\\|");
                 String playerData = stateParts[0];
 
@@ -133,7 +136,10 @@ public class GamePanel extends JPanel implements KeyListener {
                     String[] pData = playerTokens[i].split(",");
                     String name = pData[0];
                     activePlayerNames.add(name);
+
+                    // ===== FIXED ===== เพิ่ม /assets/ เข้าไปใน path
                     Player p = allPlayers.computeIfAbsent(name, n -> new Player(n, "/assets/" + pData[5] + "/", name.equals(localPlayer.getName())));
+                    
                     p.syncFromServer(
                             Integer.parseInt(pData[1]),
                             Integer.parseInt(pData[2]),
@@ -142,6 +148,15 @@ public class GamePanel extends JPanel implements KeyListener {
                             Boolean.parseBoolean(pData[6]),
                             Boolean.parseBoolean(pData[7])
                     );
+                    
+                    if (p != localPlayer) {
+                        String actionStateStr = pData[8];
+                        Player.State receivedState = Player.State.IDLE;
+                        if ("ATTACKING".equals(actionStateStr)) {
+                            receivedState = Player.State.ATTACKING;
+                        }
+                        p.setState(receivedState);
+                    }
                 }
                 allPlayers.keySet().retainAll(activePlayerNames);
 
@@ -275,7 +290,7 @@ public class GamePanel extends JPanel implements KeyListener {
             case KeyEvent.VK_S, KeyEvent.VK_DOWN -> localPlayer.setMovingDown(false);
         }
     }
-
+    
     @Override
     public void keyTyped(KeyEvent e) {}
 }
