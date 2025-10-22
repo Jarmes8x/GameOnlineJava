@@ -15,6 +15,8 @@ public class GamePanel extends JPanel implements KeyListener {
     private Timer gameTimer;
     private Timer networkTimer;
     private int lastSentX = -1, lastSentY = -1;
+    private String lastSentFacing = ""; // ===== MODIFIED =====
+    private boolean lastSentMoving = false; // ===== MODIFIED =====
     private final int groundTopY = 200;
     private final int groundBottomY = 520;
     private boolean gameStarted = false;
@@ -26,7 +28,6 @@ public class GamePanel extends JPanel implements KeyListener {
     private Image graveImage;
 
     public GamePanel() {
-        // ===== FIXED ===== เพิ่ม /assets/ เข้าไปใน path
         var url = getClass().getResource("/assets/background.png"); 
         if (url != null) background = new ImageIcon(url).getImage();
         
@@ -37,7 +38,6 @@ public class GamePanel extends JPanel implements KeyListener {
         requestFocusInWindow();
         addKeyListener(this);
         
-        // ===== FIXED ===== เพิ่ม /assets/ เข้าไปใน path
         try {
             var graveUrl = getClass().getResource("/assets/player/Grave.png");
             if (graveUrl != null) {
@@ -112,17 +112,25 @@ public class GamePanel extends JPanel implements KeyListener {
         }
     }
 
+    // ===== MODIFIED ===== ส่งข้อมูล State และ Direction เพิ่ม
     private void sendMovementToServer() {
         if (client == null || localPlayer == null || !gameStarted || gameOver || isSpectator) return;
+        
         int x = localPlayer.getX();
         int y = localPlayer.getY();
-        if (x != lastSentX || y != lastSentY || localPlayer.isMoving()) {
-            client.sendMessage("MOVE:" + x + ":" + y);
+        String facing = localPlayer.getFacingDirection();
+        boolean isMoving = localPlayer.isMoving();
+
+        if (x != lastSentX || y != lastSentY || !facing.equals(lastSentFacing) || isMoving != lastSentMoving) {
+            client.sendMessage("MOVE:" + x + ":" + y + ":" + facing + ":" + isMoving);
             lastSentX = x;
             lastSentY = y;
+            lastSentFacing = facing;
+            lastSentMoving = isMoving;
         }
     }
 
+    // ===== MODIFIED ===== รับข้อมูล State และ Direction เพิ่ม
     public void processServerMessage(String message) {
         try {
             if (message.startsWith("STATE")) {
@@ -137,7 +145,6 @@ public class GamePanel extends JPanel implements KeyListener {
                     String name = pData[0];
                     activePlayerNames.add(name);
 
-                    // ===== FIXED ===== เพิ่ม /assets/ เข้าไปใน path
                     Player p = allPlayers.computeIfAbsent(name, n -> new Player(n, "/assets/" + pData[5] + "/", name.equals(localPlayer.getName())));
                     
                     p.syncFromServer(
@@ -146,17 +153,10 @@ public class GamePanel extends JPanel implements KeyListener {
                             Integer.parseInt(pData[3]),
                             Boolean.parseBoolean(pData[4]),
                             Boolean.parseBoolean(pData[6]),
-                            Boolean.parseBoolean(pData[7])
+                            Boolean.parseBoolean(pData[7]),
+                            pData[8], // actionState
+                            pData[9]  // facingDirection
                     );
-                    
-                    if (p != localPlayer) {
-                        String actionStateStr = pData[8];
-                        Player.State receivedState = Player.State.IDLE;
-                        if ("ATTACKING".equals(actionStateStr)) {
-                            receivedState = Player.State.ATTACKING;
-                        }
-                        p.setState(receivedState);
-                    }
                 }
                 allPlayers.keySet().retainAll(activePlayerNames);
 
@@ -213,10 +213,9 @@ public class GamePanel extends JPanel implements KeyListener {
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
         if (background != null) g.drawImage(background, 0, 0, getWidth(), getHeight(), this);
-
-        if (gameOver) {
-            // Do nothing
-        } else if (gameStarted) {
+        if (!gameStarted) {
+            drawLobby(g);
+        } else {
             readyButton.setVisible(false);
             backButton.setVisible(true);
 
@@ -225,20 +224,10 @@ public class GamePanel extends JPanel implements KeyListener {
                     g.drawImage(graveImage, p.x, p.y, 64, 64, null);
                 }
             }
-
-            for (Sword s : swords) {
-                s.draw(g);
-            }
-            
+            for (Sword s : swords) s.draw(g);
             for (Player p : allPlayers.values()) {
-                if (p.isAlive()) {
-                    p.draw(g);
-                }
+                if (p.isAlive()) p.draw(g);
             }
-        } else { // Lobby
-            readyButton.setVisible(true);
-            backButton.setVisible(false);
-            drawLobby(g);
         }
     }
 
@@ -267,8 +256,10 @@ public class GamePanel extends JPanel implements KeyListener {
                 readyButton.setBackground(Color.CYAN);
             }
         }
+        readyButton.setVisible(true);
+        backButton.setVisible(false);
     }
-
+    
     @Override
     public void keyPressed(KeyEvent e) {
         if (localPlayer == null || !gameStarted || gameOver || isSpectator) return;

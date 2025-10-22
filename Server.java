@@ -5,6 +5,24 @@ import java.util.concurrent.*;
 import java.util.stream.Collectors;
 import java.awt.Point;
 
+// ===== PlayerState Class (Moved into Server.java for simplicity) =====
+class PlayerState {
+    int x, y, hp;
+    boolean hasSword;
+    boolean isAlive;
+    String characterId;
+    boolean isReady;
+    String actionState = "IDLE";
+    String facingDirection = "RIGHT"; // ===== MODIFIED ===== เพิ่มตัวแปรเก็บทิศทาง
+
+    PlayerState(int x, int y, int hp, boolean hasSword, boolean isAlive, String characterId) {
+        this.x = x; this.y = y; this.hp = hp;
+        this.hasSword = hasSword; this.isAlive = isAlive;
+        this.characterId = characterId;
+        this.isReady = false;
+    }
+}
+
 public class Server {
     private static final int PORT = 12345;
     private static final Map<String, PlayerState> players = new ConcurrentHashMap<>();
@@ -21,17 +39,28 @@ public class Server {
         new Thread(() -> {
             try {
                 while (true) {
-                    Thread.sleep(100);
-                    if (!gameStarted) {
-                        checkGameStart();
-                    } else {
-                        updateServerLogic();
+                    Thread.sleep(50); // Broadcast state more frequently
+                    if (gameStarted) {
                         checkWinner();
                     }
                     broadcastFullState();
                 }
             } catch (InterruptedException ignored) {}
         }, "StateBroadcaster").start();
+        
+        // Game Logic Loop
+        new Thread(() -> {
+            try {
+                while(true) {
+                    Thread.sleep(100);
+                     if (!gameStarted) {
+                        checkGameStart();
+                    } else {
+                        updateServerLogic();
+                    }
+                }
+            } catch(InterruptedException ignored) {}
+        }, "GameLogicThread").start();
 
         while (true) new ClientHandler(serverSocket.accept()).start();
     }
@@ -43,10 +72,7 @@ public class Server {
         private String playerName;
         private String characterId;
 
-        // The missing constructor is now added back.
-        ClientHandler(Socket s) {
-            this.socket = s;
-        }
+        ClientHandler(Socket s) { this.socket = s; }
 
         @Override public void run() {
             try {
@@ -79,7 +105,6 @@ public class Server {
                 while ((msg = in.readLine()) != null) {
                     handleAction(playerName, msg);
                 }
-
             } catch (IOException ignored) {
             } finally {
                 if (playerName != null) {
@@ -99,30 +124,35 @@ public class Server {
         }
         return false;
     }
-
+    
+    // ===== MODIFIED ===== รับข้อมูลใหม่จาก Client
     private static void handleAction(String name, String action) {
         PlayerState p = players.get(name);
         if (p == null) return;
 
-        if (action.equals("READY")) {
+        if (action.startsWith("MOVE:")) {
+            if (!p.isAlive || !gameStarted) return;
+            String[] parts = action.split(":");
+            if (parts.length >= 5) {
+                try {
+                    p.x = Integer.parseInt(parts[1]);
+                    p.y = Integer.parseInt(parts[2]);
+                    p.facingDirection = parts[3];
+                    boolean isMoving = Boolean.parseBoolean(parts[4]);
+                    
+                    if (p.actionState.equals("IDLE") || p.actionState.equals("WALKING")) {
+                        p.actionState = isMoving ? "WALKING" : "IDLE";
+                    }
+
+                } catch (NumberFormatException ignored) {}
+            }
+        } else if (action.equals("READY")) {
             if (!gameStarted) {
                 p.isReady = !p.isReady;
                 System.out.println("STATUS: " + name + " is now " + (p.isReady ? "Ready" : "Not Ready"));
             }
-            return;
-        }
-
-        if (!p.isAlive || !gameStarted) return;
-
-        if (action.startsWith("MOVE:")) {
-            String[] parts = action.split(":");
-            if (parts.length >= 3) {
-                try {
-                    p.x = Integer.parseInt(parts[1]);
-                    p.y = Integer.parseInt(parts[2]);
-                } catch (NumberFormatException ignored) {}
-            }
         } else if (action.startsWith("PICKUP_SWORD:")) {
+            if (!p.isAlive || !gameStarted) return;
             try {
                 int swordIndex = Integer.parseInt(action.split(":")[1]);
                 if (!p.hasSword && swords.size() > swordIndex) {
@@ -139,7 +169,7 @@ public class Server {
                 }
             } catch (Exception ignored) {}
         } else if (action.equals("ATTACK")) {
-            if (p.hasSword && p.hp > 0) {
+            if (p.hasSword && p.hp > 0 && p.isAlive && gameStarted) {
                 p.actionState = "ATTACKING";
                 boolean hitSomeone = false;
                 for (Map.Entry<String, PlayerState> e : players.entrySet()) {
@@ -155,7 +185,7 @@ public class Server {
                             otherPlayer.isAlive = false;
                             graves.add(new Point(otherPlayer.x, otherPlayer.y));
                         }
-                        break;
+                        break; 
                     }
                 }
                 if (hitSomeone) {
@@ -185,13 +215,8 @@ public class Server {
 
     private static synchronized void checkGameStart() {
         if (gameStarted || players.size() < REQUIRED_PLAYERS) return;
-        boolean allReady = true;
-        for (PlayerState p : players.values()) {
-            if (!p.isReady) {
-                allReady = false;
-                break;
-            }
-        }
+        boolean allReady = players.values().stream().allMatch(p -> p.isReady);
+        
         if (allReady) {
             gameStarted = true;
             graves.clear();
@@ -212,6 +237,7 @@ public class Server {
         }
     }
     
+    // ===== MODIFIED ===== ส่งข้อมูล State และ Direction เพิ่ม
     private static void broadcastFullState() {
         if (players.isEmpty()) return;
         StringBuilder sb = new StringBuilder("STATE");
@@ -223,7 +249,8 @@ public class Server {
               .append(",").append(ps.hp).append(",").append(ps.hasSword)
               .append(",").append(ps.characterId).append(",").append(ps.isAlive)
               .append(",").append(ps.isReady)
-              .append(",").append(ps.actionState);
+              .append(",").append(ps.actionState)
+              .append(",").append(ps.facingDirection); // ข้อมูลใหม่
         }
         sb.append("|SWORDS");
         for (SwordState s : swords) {
@@ -244,33 +271,19 @@ public class Server {
     
     private static void checkWinner() {
         if (!gameStarted) return;
-        List<Map.Entry<String, PlayerState>> alivePlayers = players.entrySet().stream()
-            .filter(entry -> entry.getValue().isAlive)
+        List<String> alivePlayers = players.values().stream()
+            .filter(p -> p.isAlive)
+            .map(p -> players.entrySet().stream()
+                            .filter(entry -> entry.getValue().equals(p))
+                            .map(Map.Entry::getKey)
+                            .findFirst().orElse(null))
+            .filter(Objects::nonNull)
             .collect(Collectors.toList());
 
         if (alivePlayers.size() <= 1 && players.size() >= REQUIRED_PLAYERS) {
-            String winnerName = "NO ONE";
-            if (alivePlayers.size() == 1) {
-                winnerName = alivePlayers.get(0).getKey();
-            }
+            String winnerName = alivePlayers.isEmpty() ? "NO ONE" : alivePlayers.get(0);
             broadcast("WINNER:" + winnerName);
             gameStarted = false;
         }
-    }
-}
-
-class PlayerState {
-    int x, y, hp;
-    boolean hasSword;
-    boolean isAlive;
-    String characterId;
-    boolean isReady;
-    String actionState = "IDLE";
-
-    PlayerState(int x, int y, int hp, boolean hasSword, boolean isAlive, String characterId) {
-        this.x = x; this.y = y; this.hp = hp;
-        this.hasSword = hasSword; this.isAlive = isAlive;
-        this.characterId = characterId;
-        this.isReady = false;
     }
 }

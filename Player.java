@@ -17,7 +17,7 @@ public class Player {
     private Map<String, BufferedImage[]> animations = new HashMap<>();
     private int currentFrame = 0;
     private int animationTick = 0;
-    private int animationSpeed = 5; // ปรับความเร็วอนิเมชันได้ที่นี่ (เลขน้อย = เร็วขึ้น)
+    private int animationSpeed = 5;
 
     private int speed = 4;
     private boolean movingLeft, movingRight, movingUp, movingDown;
@@ -39,19 +39,15 @@ public class Player {
     }
 
     private void loadAnimations(String basePath) {
-        // ===== แก้ไขจำนวนเฟรมของแต่ละท่าได้ที่นี่ =====
         String[][] animData = {
-            // { "ชื่อเรียกในโค้ด", "ชื่อโฟลเดอร์", "จำนวนเฟรม" }
-            {"Idle_Right",   "boy_Right",       "1"}, // ใช้เฟรมแรกของท่าเดินเป็นท่ายืน
+            {"Idle_Right",   "boy_Right",       "1"},
             {"Idle_Left",    "boy_Left",        "1"},
-            {"Idle_Up",      "boy_up",          "1"}, // ===== FIXED ===== แก้ไขชื่อโฟลเดอร์
+            {"Idle_Up",      "boy_up",          "1"},
             {"Idle_Down",    "boy_down",        "1"},
-
-            {"Walk_Right",   "boy_Right",       "8"}, // เช่น ถ้าเดินขวามี 12 เฟรม ก็แก้เป็น "12"
+            {"Walk_Right",   "boy_Right",       "8"},
             {"Walk_Left",    "boy_Left",        "8"},
-            {"Walk_Up",      "boy_up",          "2"}, // ===== FIXED ===== แก้ไขชื่อโฟลเดอร์
+            {"Walk_Up",      "boy_up",          "2"},
             {"Walk_Down",    "boy_down",        "2"},
-
             {"Attack_Right", "boy_Fight_Right", "6"},
             {"Attack_Left",  "boy_Fight_Left",  "6"}
         };
@@ -63,7 +59,6 @@ public class Player {
             BufferedImage[] frames = new BufferedImage[frameCount];
 
             for (int i = 0; i < frameCount; i++) {
-                // แก้ไข Format ชื่อไฟล์ตามที่คุณใช้จริง
                 String path = basePath + folder + "/" + folder + "_" + i + ".png";
                 try {
                     var stream = getClass().getResourceAsStream(path);
@@ -90,7 +85,6 @@ public class Player {
 
         if (isLocalPlayer) {
              if (currentState == State.ATTACKING) {
-                // Let animation play out
              } else if (movingLeft || movingRight || movingUp || movingDown) {
                 currentState = State.WALKING;
              } else {
@@ -117,7 +111,6 @@ public class Player {
 
     public void draw(Graphics g) {
         if (!isAlive) return;
-
         Graphics2D g2d = (Graphics2D) g.create();
         g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 
@@ -141,23 +134,11 @@ public class Player {
             default:        key = "Idle_";   break;
         }
         
-        // Use facing direction to determine the final key part
-        switch (facing) {
-            case LEFT:  key += "Left";  break;
-            case RIGHT: key += "Right"; break;
-            case UP:    key += "Up";    break;
-            case DOWN:  key += "Down";  break;
-        }
+        String directionKey = facing.toString().substring(0, 1) + facing.toString().substring(1).toLowerCase();
+        key += directionKey;
         
         if (!animations.containsKey(key)) {
-            // If the specific animation doesn't exist (e.g., Attack_Up), fallback to idle
-            String fallbackKey = "Idle_";
-            switch (facing) {
-                case LEFT:  fallbackKey += "Left";  break;
-                case RIGHT: fallbackKey += "Right"; break;
-                case UP:    fallbackKey += "Up";    break;
-                case DOWN:  fallbackKey += "Down";  break;
-            }
+            String fallbackKey = "Idle_" + directionKey;
             return fallbackKey;
         }
         return key;
@@ -168,6 +149,31 @@ public class Player {
             this.currentState = State.ATTACKING;
             this.currentFrame = 0;
             this.animationTick = 0;
+        }
+    }
+
+    // ===== MODIFIED ===== แก้ไขให้รับค่า State และ Direction จาก Server
+    public void syncFromServer(int x, int y, int hp, boolean hasSword, boolean isAlive, boolean isReady, String stateStr, String facingStr) {
+        this.hp = hp; 
+        this.hasSword = hasSword; 
+        this.isAlive = isAlive; 
+        this.isReady = isReady;
+
+        if (!isLocalPlayer) {
+            this.targetX = x;
+            this.targetY = y;
+            
+            try {
+                this.facing = Direction.valueOf(facingStr.toUpperCase());
+                
+                State receivedState = State.valueOf(stateStr.toUpperCase());
+                if (this.currentState != State.ATTACKING || receivedState != State.WALKING) {
+                    this.setState(receivedState);
+                }
+            } catch (IllegalArgumentException e) {
+                this.facing = Direction.RIGHT;
+                this.setState(State.IDLE);
+            }
         }
     }
 
@@ -183,10 +189,6 @@ public class Player {
         return movingLeft || movingRight || movingUp || movingDown;
     }
 
-    public void syncFromServer(int x, int y, int hp, boolean hasSword, boolean isAlive, boolean isReady) {
-        this.hp = hp; this.hasSword = hasSword; this.isAlive = isAlive; this.isReady = isReady;
-        if (!isLocalPlayer) { this.targetX = x; this.targetY = y; }
-    }
     public void updateMovement(int screenWidth, int screenHeight) {
         if (!isLocalPlayer || !isAlive) return;
         if (movingLeft)  { x -= speed; }
@@ -194,12 +196,14 @@ public class Player {
         if (movingUp)    { y -= speed; }
         if (movingDown)  { y += speed; }
     }
+
     public void clampToGround(int groundTopY, int groundBottomY, int screenWidth) {
         if (x < 0) x = 0;
         if (x + drawWidth > screenWidth) x = screenWidth - drawWidth;
         if (y < groundTopY - 32) y = groundTopY - 32;
         if (y + drawHeight > groundBottomY + 32) y = groundBottomY + 32 - drawHeight;
-   }
+    }
+
     public void drawUI(Graphics g) {
         g.setColor(Color.BLACK);
         g.fillRect(x + 16, y - 12, 64, 9);
@@ -215,6 +219,12 @@ public class Player {
         int w = fm.stringWidth(name);
         g.drawString(name, x + (drawWidth - w)/2, y - 15);
     }
+    
+    // ===== NEW ===== เมธอดใหม่สำหรับดึงข้อมูลไปส่งให้ Server
+    public String getFacingDirection() {
+        return this.facing.toString();
+    }
+    
     public boolean isAlive() { return isAlive; }
     public boolean isReady() { return isReady; }
     public void setMovingLeft(boolean v)  { this.movingLeft = v; if(v) this.facing = Direction.LEFT; }
