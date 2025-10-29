@@ -124,7 +124,6 @@ public class Server {
         return false;
     }
     
-    // ===== MODIFIED ===== รับข้อมูลใหม่จาก Client
     private static void handleAction(String name, String action) {
         PlayerState p = players.get(name);
         if (p == null) return;
@@ -236,7 +235,6 @@ public class Server {
         }
     }
     
-    // ===== MODIFIED ===== ส่งข้อมูล State และ Direction เพิ่ม
     private static void broadcastFullState() {
         if (players.isEmpty()) return;
         StringBuilder sb = new StringBuilder("STATE");

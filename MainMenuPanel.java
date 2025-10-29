@@ -32,7 +32,7 @@ public class MainMenuPanel extends JPanel {
                 "Settings\n\nSound: ON\nMusic: ON\nDifficulty: Normal", "Settings",
                 JOptionPane.INFORMATION_MESSAGE));
         cred.addActionListener(e -> JOptionPane.showMessageDialog(this,
-                "PvP Fighting Game\n\nDeveloped by: You!\nVersion: 1.0\n\n© 2025",
+                "PvP Fighting Game\n\nDeveloped by: ธนัท แจ่มใส  , รพีภัทร รูปสะอาด , ปริชญา อุ่นเวียง \nVersion: 1.0\n\n© 2025",
                 "Credits", JOptionPane.INFORMATION_MESSAGE));
 
         add(join); add(set); add(cred);

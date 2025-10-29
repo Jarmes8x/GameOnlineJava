@@ -54,7 +54,6 @@ public class Client extends JFrame {
                         gamePanel = new GamePanel();
                         gamePanel.setClient(this);
                         
-                        // ===== FIXED ===== เพิ่ม /assets/ เข้าไปใน path
                         String spritePath = "/assets/" + characterId + "/"; 
                         
                         gamePanel.setLocalPlayer(name, spritePath);

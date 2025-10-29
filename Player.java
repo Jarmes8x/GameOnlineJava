@@ -46,8 +46,8 @@ public class Player {
             {"Idle_Down",    "boy_down",        "1"},
             {"Walk_Right",   "boy_Right",       "8"},
             {"Walk_Left",    "boy_Left",        "8"},
-            {"Walk_Up",      "boy_up",          "2"},
-            {"Walk_Down",    "boy_down",        "2"},
+            {"Walk_Up",      "boy_up",          "2"}, 
+            {"Walk_Down",    "boy_down",        "2"}, 
             {"Attack_Right", "boy_Fight_Right", "6"},
             {"Attack_Left",  "boy_Fight_Left",  "6"}
         };
@@ -60,12 +60,11 @@ public class Player {
 
             for (int i = 0; i < frameCount; i++) {
                 String path = basePath + folder + "/" + folder + "_" + i + ".png";
+                
                 try {
                     var stream = getClass().getResourceAsStream(path);
                     if (stream != null) {
                         frames[i] = ImageIO.read(stream);
-                    } else {
-                        System.err.println("❌ Missing sprite: " + path);
                     }
                 } catch (Exception e) {
                     System.err.println("❌ Error loading sprite: " + path);
@@ -115,12 +114,10 @@ public class Player {
         g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 
         BufferedImage[] currentAnimation = animations.get(getCurrentAnimationKey());
+        
         if (currentAnimation != null && currentFrame < currentAnimation.length && currentAnimation[currentFrame] != null) {
             g2d.drawImage(currentAnimation[currentFrame], x, y, drawWidth, drawHeight, null);
-        } else {
-            g.setColor(isLocalPlayer ? Color.GREEN : Color.RED);
-            g.fillRect(x, y, 64, 64);
-        }
+        } 
         
         g2d.dispose();
         drawUI(g);
@@ -152,7 +149,6 @@ public class Player {
         }
     }
 
-    // ===== MODIFIED ===== แก้ไขให้รับค่า State และ Direction จาก Server
     public void syncFromServer(int x, int y, int hp, boolean hasSword, boolean isAlive, boolean isReady, String stateStr, String facingStr) {
         this.hp = hp; 
         this.hasSword = hasSword; 
@@ -220,7 +216,6 @@ public class Player {
         g.drawString(name, x + (drawWidth - w)/2, y - 15);
     }
     
-    // ===== NEW ===== เมธอดใหม่สำหรับดึงข้อมูลไปส่งให้ Server
     public String getFacingDirection() {
         return this.facing.toString();
     }

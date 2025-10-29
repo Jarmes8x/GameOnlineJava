@@ -15,8 +15,10 @@ public class GamePanel extends JPanel implements KeyListener {
     private Timer gameTimer;
     private Timer networkTimer;
     private int lastSentX = -1, lastSentY = -1;
-    private String lastSentFacing = ""; // ===== MODIFIED =====
-    private boolean lastSentMoving = false; // ===== MODIFIED =====
+    // ===== โค้ดเวอร์ชันใหม่ต้องมี 2 บรรทัดนี้ =====
+    private String lastSentFacing = "";
+    private boolean lastSentMoving = false;
+    // =====================================
     private final int groundTopY = 200;
     private final int groundBottomY = 520;
     private boolean gameStarted = false;
@@ -112,7 +114,7 @@ public class GamePanel extends JPanel implements KeyListener {
         }
     }
 
-    // ===== MODIFIED ===== ส่งข้อมูล State และ Direction เพิ่ม
+    // ===== ตรวจสอบให้แน่ใจว่าเมธอดนี้เป็นเวอร์ชันล่าสุด =====
     private void sendMovementToServer() {
         if (client == null || localPlayer == null || !gameStarted || gameOver || isSpectator) return;
         
@@ -122,6 +124,7 @@ public class GamePanel extends JPanel implements KeyListener {
         boolean isMoving = localPlayer.isMoving();
 
         if (x != lastSentX || y != lastSentY || !facing.equals(lastSentFacing) || isMoving != lastSentMoving) {
+            // โค้ดใหม่จะส่ง 4 ค่า (x, y, facing, isMoving)
             client.sendMessage("MOVE:" + x + ":" + y + ":" + facing + ":" + isMoving);
             lastSentX = x;
             lastSentY = y;
@@ -129,8 +132,8 @@ public class GamePanel extends JPanel implements KeyListener {
             lastSentMoving = isMoving;
         }
     }
+    // =================================================
 
-    // ===== MODIFIED ===== รับข้อมูล State และ Direction เพิ่ม
     public void processServerMessage(String message) {
         try {
             if (message.startsWith("STATE")) {
@@ -145,7 +148,7 @@ public class GamePanel extends JPanel implements KeyListener {
                     String name = pData[0];
                     activePlayerNames.add(name);
 
-                    Player p = allPlayers.computeIfAbsent(name, n -> new Player(n, "/assets/" + pData[5] + "/", name.equals(localPlayer.getName())));
+                    Player p = allPlayers.computeIfAbsent(name, n -> new Player(n, "/assets/" + pData[5] + "/", (localPlayer != null && n.equals(localPlayer.getName()))));
                     
                     p.syncFromServer(
                             Integer.parseInt(pData[1]),
@@ -213,9 +216,10 @@ public class GamePanel extends JPanel implements KeyListener {
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
         if (background != null) g.drawImage(background, 0, 0, getWidth(), getHeight(), this);
-        if (!gameStarted) {
-            drawLobby(g);
-        } else {
+
+        if (gameOver) {
+            // Do nothing
+        } else if (gameStarted) {
             readyButton.setVisible(false);
             backButton.setVisible(true);
 
@@ -224,10 +228,20 @@ public class GamePanel extends JPanel implements KeyListener {
                     g.drawImage(graveImage, p.x, p.y, 64, 64, null);
                 }
             }
-            for (Sword s : swords) s.draw(g);
-            for (Player p : allPlayers.values()) {
-                if (p.isAlive()) p.draw(g);
+
+            for (Sword s : swords) {
+                s.draw(g);
             }
+            
+            for (Player p : allPlayers.values()) {
+                if (p.isAlive()) {
+                    p.draw(g);
+                }
+            }
+        } else { // Lobby
+            readyButton.setVisible(true);
+            backButton.setVisible(false);
+            drawLobby(g);
         }
     }
 
@@ -256,10 +270,8 @@ public class GamePanel extends JPanel implements KeyListener {
                 readyButton.setBackground(Color.CYAN);
             }
         }
-        readyButton.setVisible(true);
-        backButton.setVisible(false);
     }
-    
+
     @Override
     public void keyPressed(KeyEvent e) {
         if (localPlayer == null || !gameStarted || gameOver || isSpectator) return;
