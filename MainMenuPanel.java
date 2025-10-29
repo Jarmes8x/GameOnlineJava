@@ -29,7 +29,12 @@ public class MainMenuPanel extends JPanel {
 
         join.addActionListener(e -> onJoin());
         set.addActionListener(e -> JOptionPane.showMessageDialog(this,
-                "Settings\n\nSound: ON\nMusic: ON\nDifficulty: Normal", "Settings",
+                "How to Play\n\n" +
+                "1. Select your fighter (Cannot be the same as others).\n" +
+                "2. Controls: [WASD] to Move, [Left-Click] to Attack.\n" +
+                "3. You must pick up a sword to be able to attack.\n" +
+                "4. The last player standing wins!",
+                "How to Play",
                 JOptionPane.INFORMATION_MESSAGE));
         cred.addActionListener(e -> JOptionPane.showMessageDialog(this,
                 "PvP Fighting Game\n\nDeveloped by: ธนัท แจ่มใส  , รพีภัทร รูปสะอาด , ปริชญา อุ่นเวียง \nVersion: 1.0\n\n© 2025",
