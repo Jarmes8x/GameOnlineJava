@@ -5,7 +5,6 @@ import java.util.concurrent.*;
 import java.util.stream.Collectors;
 import java.awt.Point;
 
-// ===== PlayerState Class (Moved into Server.java for simplicity) =====
 class PlayerState {
     int x, y, hp;
     boolean hasSword;
@@ -13,7 +12,7 @@ class PlayerState {
     String characterId;
     boolean isReady;
     String actionState = "IDLE";
-    String facingDirection = "RIGHT"; // ===== MODIFIED ===== เพิ่มตัวแปรเก็บทิศทาง
+    String facingDirection = "RIGHT"; 
 
     PlayerState(int x, int y, int hp, boolean hasSword, boolean isAlive, String characterId) {
         this.x = x; this.y = y; this.hp = hp;
