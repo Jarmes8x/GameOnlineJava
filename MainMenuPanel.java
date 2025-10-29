@@ -22,7 +22,7 @@ public class MainMenuPanel extends JPanel {
 
         JButton join = styled("JOIN");
         join.setBounds(325, 220, 150, 40);
-        JButton set  = styled("Setting");
+        JButton set  = styled("How to Play");
         set.setBounds(325, 270, 150, 40);
         JButton cred = styled("Credit");
         cred.setBounds(325, 320, 150, 40);
