@@ -3,6 +3,7 @@ import java.net.*;
 import java.util.List;
 import javax.swing.*;
 import java.awt.BorderLayout;
+import java.util.Map;
 
 public class Client extends JFrame {
     private Socket socket;
@@ -13,6 +14,7 @@ public class Client extends JFrame {
     private CharacterSelectionPanel characterSelectionPanel;
     private Thread receiverThread;
     private String playerName;
+    private Map<String, String> characterMap;
 
     public Client() {
         setTitle("PvP Fighting Game");
@@ -101,11 +103,12 @@ public class Client extends JFrame {
     public void sendMessage(String message) {
         if (out != null && !socket.isClosed()) out.println(message);
     }
-    
-    public void showGameOverScreen(List<String> rankings) {
+
+    public void showGameOverScreen(List<String> rankings, Map<String, String> characterMap) {
+        this.characterMap = characterMap;
         getContentPane().removeAll();
-        setLayout(new BorderLayout()); 
-        GameOverPanel gameOverPanel = new GameOverPanel(rankings, this);
+        setLayout(new BorderLayout());
+        GameOverPanel gameOverPanel = new GameOverPanel(rankings, this, characterMap);
         add(gameOverPanel, BorderLayout.CENTER);
         revalidate();
         repaint();
