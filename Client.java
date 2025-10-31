@@ -1,35 +1,39 @@
 import java.io.*;
 import java.net.*;
-import java.util.List;
+import java.util.*;
 import javax.swing.*;
-import java.awt.BorderLayout;
-import java.util.Map;
+import java.awt.*;
+import java.util.List;
 
 public class Client extends JFrame {
     private Socket socket;
     private PrintWriter out;
     private BufferedReader in;
+    private Thread receiverThread;
+
     private GamePanel gamePanel;
     private MainMenuPanel mainMenuPanel;
     private CharacterSelectionPanel characterSelectionPanel;
-    private Thread receiverThread;
+
     private String playerName;
-    private Map<String, String> characterMap;
+    private String characterId;
+    private String serverIp = "localhost";
+    private boolean connected = false;
 
     public Client() {
         setTitle("PvP Fighting Game");
         setSize(800, 600);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setResizable(false);
-        
-        mainMenuPanel = new MainMenuPanel(this);
         setLayout(new BorderLayout());
-        add(mainMenuPanel, BorderLayout.CENTER);
 
+        mainMenuPanel = new MainMenuPanel(this);
+        add(mainMenuPanel, BorderLayout.CENTER);
         setLocationRelativeTo(null);
         setVisible(true);
     }
 
+    // === UI Navigation ===
     public void showCharacterSelection(String name) {
         this.playerName = name;
         getContentPane().removeAll();
@@ -39,136 +43,18 @@ public class Client extends JFrame {
         repaint();
     }
 
-    //Lap
-    public void attemptLogin(String name, String characterId) {
-        new Thread(() -> {
-            try {
-                // ===== นี่คือส่วนที่แก้ไข =====
-                // สร้างหน้าต่าง pop-up ขึ้นมาถาม IP
-                // "localhost" ในวงเล็บคือค่าเริ่มต้นที่มันแสดงให้
-                String serverIp = JOptionPane.showInputDialog(this, "Enter Server IP:", "localhost");
-
-                // ถ้าผู้ใช้กด Cancel หรือไม่กรอกอะไรเลย
-                if (serverIp == null || serverIp.trim().isEmpty()) {
-                    return; // ให้ออกจาก Thread นี้ไปเลย
-                }
-                
-                // ใช้ IP ที่กรอกมา (serverIp) แทน "localhost"
-                socket = new Socket(serverIp.trim(), 12345);
-                // =============================
-
-
-                out = new PrintWriter(socket.getOutputStream(), true);
-                in  = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-
-                out.println("SELECT:" + name + ":" + characterId);
-
-                String response = in.readLine();
-
-                if ("SUCCESS".equals(response)) {
-                    SwingUtilities.invokeLater(() -> {
-                        getContentPane().removeAll();
-                        gamePanel = new GamePanel();
-                        gamePanel.setClient(this);
-                        
-                        String spritePath = "/assets/" + characterId + "/"; 
-                        
-                        gamePanel.setLocalPlayer(name, spritePath);
-                        add(gamePanel, BorderLayout.CENTER);
-                        revalidate();
-                        repaint();
-                        setTitle("PvP Client - " + name);
-                        startReceiverThread();
-                    });
-                } else {
-                    SwingUtilities.invokeLater(() -> {
-                         JOptionPane.showMessageDialog(this,
-                                "This character is already taken!\nPlease choose another one.",
-                                "Selection Error", JOptionPane.ERROR_MESSAGE);
-                    });
-                    socket.close();
-                }
-            } catch (IOException e) {
-                SwingUtilities.invokeLater(() -> {
-                    // อัปเดตข้อความ Error ให้สื่อความหมายมากขึ้น
-                    JOptionPane.showMessageDialog(this,
-                            "Cannot connect to server!\n(Check IP address or if server is running.)",
-                            "Connection Error", JOptionPane.ERROR_MESSAGE);
-                });
-            }
-        }).start();
-    }
-
-    //localhost
-    // public void attemptLogin(String name, String characterId) {
-    //     new Thread(() -> {
-    //         try {
-    //             socket = new Socket("localhost", 12345);
-    //             out = new PrintWriter(socket.getOutputStream(), true);
-    //             in  = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-
-    //             out.println("SELECT:" + name + ":" + characterId);
-
-    //             String response = in.readLine();
-
-    //             if ("SUCCESS".equals(response)) {
-    //                 SwingUtilities.invokeLater(() -> {
-    //                     getContentPane().removeAll();
-    //                     gamePanel = new GamePanel();
-    //                     gamePanel.setClient(this);
-                        
-    //                     String spritePath = "/assets/" + characterId + "/"; 
-                        
-    //                     gamePanel.setLocalPlayer(name, spritePath);
-    //                     add(gamePanel, BorderLayout.CENTER);
-    //                     revalidate();
-    //                     repaint();
-    //                     setTitle("PvP Client - " + name);
-    //                     startReceiverThread();
-    //                 });
-    //             } else {
-    //                 SwingUtilities.invokeLater(() -> {
-    //                      JOptionPane.showMessageDialog(this,
-    //                             "This character is already taken!\nPlease choose another one.",
-    //                             "Selection Error", JOptionPane.ERROR_MESSAGE);
-    //                 });
-    //                 socket.close();
-    //             }
-    //         } catch (IOException e) {
-    //             SwingUtilities.invokeLater(() -> {
-    //                 JOptionPane.showMessageDialog(this,
-    //                         "Cannot connect to server!\nPlease make sure the server is running.",
-    //                         "Connection Error", JOptionPane.ERROR_MESSAGE);
-    //             });
-    //         }
-    //     }).start();
-    // }
-
-    private void startReceiverThread() {
-        receiverThread = new Thread(() -> {
-            try {
-                String msg;
-                while ((msg = in.readLine()) != null) {
-                    final String m = msg;
-                    if(gamePanel != null) {
-                        SwingUtilities.invokeLater(() -> gamePanel.processServerMessage(m));
-                    }
-                }
-            } catch (IOException e) {
-                System.out.println("Receiver stopped: " + e.getMessage());
-            }
-        }, "ReceiverThread");
-        receiverThread.start();
-    }
-
-    public void sendMessage(String message) {
-        if (out != null && !socket.isClosed()) out.println(message);
+    public void showGamePanel(String name, String characterId) {
+        getContentPane().removeAll();
+        gamePanel = new GamePanel();
+        gamePanel.setClient(this);
+        gamePanel.setLocalPlayer(name, "/assets/" + characterId + "/");
+        add(gamePanel, BorderLayout.CENTER);
+        revalidate();
+        repaint();
     }
 
     public void showGameOverScreen(List<String> rankings, Map<String, String> characterMap) {
-        this.characterMap = characterMap;
         getContentPane().removeAll();
-        setLayout(new BorderLayout());
         GameOverPanel gameOverPanel = new GameOverPanel(rankings, this, characterMap);
         add(gameOverPanel, BorderLayout.CENTER);
         revalidate();
@@ -176,22 +62,98 @@ public class Client extends JFrame {
     }
 
     public void backToMainMenu() {
-        try {
-            if (socket != null && !socket.isClosed()) socket.close();
-            if (receiverThread != null && receiverThread.isAlive()) {
-                receiverThread.interrupt();
-                receiverThread.join(500);
-            }
-        } catch (Exception ignored) {}
-
         getContentPane().removeAll();
-        setLayout(new BorderLayout()); 
         mainMenuPanel = new MainMenuPanel(this);
         add(mainMenuPanel, BorderLayout.CENTER);
-        setTitle("PvP Fighting Game");
         revalidate();
         repaint();
     }
+
+    // === Connection Handling ===
+    public void attemptLogin(String name, String characterId) {
+        this.playerName = name;
+        this.characterId = characterId;
+
+        new Thread(() -> {
+            try {
+                // ✅ ปิด socket เก่าก่อน (ถ้ายังเชื่อมต่ออยู่)
+                if (connected && socket != null && !socket.isClosed()) {
+                    try { socket.close(); } catch (IOException ignored) {}
+                    connected = false;
+                    System.out.println("♻️ Reconnecting to server...");
+                }
+
+                // ✅ เปิดการเชื่อมต่อใหม่เสมอ
+                socket = new Socket(serverIp, 12345);
+                out = new PrintWriter(socket.getOutputStream(), true);
+                in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+                connected = true;
+
+                // ส่งข้อมูลตัวละคร
+                out.println("SELECT:" + playerName + ":" + characterId);
+
+                // รอ response
+                String response = in.readLine();
+
+                if (response == null) {
+                    JOptionPane.showMessageDialog(this, "Server did not respond.", "Error", JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+
+                if (response.startsWith("ASSIGNED_NAME:")) {
+                    playerName = response.substring("ASSIGNED_NAME:".length());
+                    System.out.println("✅ Joined as " + playerName);
+
+                    if (receiverThread != null && receiverThread.isAlive()) {
+                        receiverThread.interrupt();
+                    }
+
+                    // ✅ เริ่ม thread รับข้อความ
+                    receiverThread = new Thread(this::receiveMessages);
+                    receiverThread.start();
+
+                    SwingUtilities.invokeLater(() -> showGamePanel(playerName, characterId));
+
+                } else if ("ERROR:GAME_ALREADY_STARTED".equals(response)) {
+                    JOptionPane.showMessageDialog(this,
+                            "Cannot join. The game has already started!",
+                            "Game in Progress", JOptionPane.WARNING_MESSAGE);
+                } else {
+                    JOptionPane.showMessageDialog(this,
+                            "Unexpected server response: " + response,
+                            "Connection Error", JOptionPane.ERROR_MESSAGE);
+                }
+
+            } catch (IOException e) {
+                System.err.println("❌ Failed to connect: " + e.getMessage());
+                JOptionPane.showMessageDialog(this,
+                        "Unable to connect to server: " + e.getMessage(),
+                        "Connection Error", JOptionPane.ERROR_MESSAGE);
+            }
+        }).start();
+    }
+
+
+    private void receiveMessages() {
+        try {
+            String line;
+            while ((line = in.readLine()) != null) {
+                if (gamePanel != null) {
+                    gamePanel.processServerMessage(line);
+                }
+            }
+        } catch (IOException e) {
+            System.err.println("📴 Lost connection: " + e.getMessage());
+        }
+    }
+
+    public void sendMessage(String msg) {
+        if (out != null && connected) out.println(msg);
+    }
+
+    public void setServerIp(String ip) { this.serverIp = ip; }
+    public String getServerIp() { return serverIp; }
+    public String getPlayerName() { return playerName; }
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(Client::new);

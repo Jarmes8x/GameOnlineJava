@@ -4,14 +4,16 @@ import java.awt.*;
 import java.awt.event.*;
 import java.util.*;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class GamePanel extends JPanel implements KeyListener {
     private Image background;
     private JButton backButton;
     private Client client;
     private Player localPlayer;
-    private final Map<String, Player> allPlayers = new LinkedHashMap<>();
-    private final List<Sword> swords = new ArrayList<>();
+    private final Map<String, Player> allPlayers = new ConcurrentHashMap<>();
+    private final List<Sword> swords = new CopyOnWriteArrayList<>();
     private Timer gameTimer;
     private Timer networkTimer;
     private int lastSentX = -1, lastSentY = -1;
@@ -38,7 +40,16 @@ public class GamePanel extends JPanel implements KeyListener {
 
         setFocusable(true);
         requestFocusInWindow();
+
         addKeyListener(this);
+
+        // ✅ auto focus ถ้าถูกแสดงบนจอ
+        addHierarchyListener(e -> {
+            if (isShowing()) {
+                requestFocusInWindow();
+                System.out.println("🎯 Focus requested on GamePanel");
+            }
+        });
 
         try {
             var graveUrl = getClass().getResource("/assets/player/Grave.png");
@@ -55,12 +66,14 @@ public class GamePanel extends JPanel implements KeyListener {
         readyButton.setFocusable(false);
         readyButton.addActionListener(e -> {
             if (client != null) client.sendMessage("READY");
+            requestFocusInWindow(); // ✅ หลังจากกด ปุ่ม focus กลับมาที่เกม
         });
         add(readyButton);
 
         addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
+                requestFocusInWindow(); // ✅ คลิกจอ focus กลับมาที่ panel
                 if (gameStarted && !gameOver && !isSpectator && localPlayer != null && localPlayer.hasSword()) {
                     if (client != null) client.sendMessage("ATTACK");
                     localPlayer.attack();
@@ -79,6 +92,7 @@ public class GamePanel extends JPanel implements KeyListener {
         networkTimer.start();
     }
 
+
     public void setClient(Client c) {
         this.client = c;
         backButton = new JButton("← Back");
@@ -88,16 +102,25 @@ public class GamePanel extends JPanel implements KeyListener {
             networkTimer.stop();
             client.backToMainMenu();
         });
-        add(backButton);
     }
 
     public void setLocalPlayer(String name, String spritePath) {
         this.localPlayer = new Player(name, spritePath, true);
         allPlayers.put(name, this.localPlayer);
-        requestFocusInWindow();
+        SwingUtilities.invokeLater(this::requestFocusInWindow);
     }
 
     private void updateLocalPlayerMovement() {
+        if (localPlayer == null) {
+            System.out.println("⚠ localPlayer == null (ไม่พบผู้เล่นควบคุม)");
+            return;
+        }
+
+        if (!gameStarted) {
+            System.out.println("⚠ เกมยังไม่เริ่ม (gameStarted=false)");
+            return;
+        }
+
         if (localPlayer != null && gameStarted && !gameOver && !isSpectator) {
             localPlayer.updateMovement(getWidth(), getHeight());
             localPlayer.clampToGround(groundTopY, groundBottomY, getWidth());
@@ -167,16 +190,34 @@ public class GamePanel extends JPanel implements KeyListener {
                     );
                 }
                 allPlayers.keySet().retainAll(activePlayerNames);
+                repaint();
 
-                swords.clear();
                 if (stateParts.length > 1 && stateParts[1].startsWith("SWORDS")) {
                     String[] swordTokens = stateParts[1].split(":");
-                    for (int i = 1; i < swordTokens.length; i++) {
+                    int swordCount = swordTokens.length - 1;
+
+                    // ถ้ายังไม่มีให้สร้างครั้งเดียว
+                    while (swords.size() < swordCount) {
+                        swords.add(new Sword(0, 0)); // placeholder
+                    }
+
+                    // อัปเดตค่าจาก server
+                    for (int i = 1; i <= swordCount; i++) {
                         String[] sData = swordTokens[i].split(",");
                         if (sData.length < 3) continue;
-                        Sword s = new Sword(Integer.parseInt(sData[0]), Integer.parseInt(sData[1]));
-                        if (Boolean.parseBoolean(sData[2])) s.pickup();
-                        swords.add(s);
+
+                        int x = Integer.parseInt(sData[0]);
+                        int y = Integer.parseInt(sData[1]);
+                        boolean pickedUp = Boolean.parseBoolean(sData[2]);
+
+                        Sword sword = swords.get(i - 1);
+                        sword.setPosition(x, y);
+                        sword.setPickedUp(pickedUp);
+                    }
+
+                    // ถ้ามีเกิน (server ลดจำนวนดาบ)
+                    while (swords.size() > swordCount) {
+                        swords.remove(swords.size() - 1);
                     }
                 }
 
@@ -267,6 +308,7 @@ public class GamePanel extends JPanel implements KeyListener {
     }
 
     @Override public void keyPressed(KeyEvent e) {
+        System.out.println("🔹 Key pressed: " + e.getKeyChar());
         if (localPlayer == null || !gameStarted || gameOver || isSpectator) return;
         switch (e.getKeyCode()) {
             case KeyEvent.VK_A, KeyEvent.VK_LEFT -> localPlayer.setMovingLeft(true);

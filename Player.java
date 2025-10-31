@@ -21,7 +21,7 @@ public class Player {
 
     private int speed = 4;
     private boolean movingLeft, movingRight, movingUp, movingDown;
-    
+
     private int drawWidth = 96, drawHeight = 96;
     private int targetX, targetY;
     private float smoothX, smoothY;
@@ -40,16 +40,16 @@ public class Player {
 
     private void loadAnimations(String basePath) {
         String[][] animData = {
-            {"Idle_Right",   "boy_Right",       "1"},
-            {"Idle_Left",    "boy_Left",        "1"},
-            {"Idle_Up",      "boy_up",          "1"},
-            {"Idle_Down",    "boy_down",        "1"},
-            {"Walk_Right",   "boy_Right",       "8"},
-            {"Walk_Left",    "boy_Left",        "8"},
-            {"Walk_Up",      "boy_up",          "2"}, 
-            {"Walk_Down",    "boy_down",        "2"}, 
-            {"Attack_Right", "boy_Fight_Right", "6"},
-            {"Attack_Left",  "boy_Fight_Left",  "6"}
+                {"Idle_Right",   "boy_Right",       "1"},
+                {"Idle_Left",    "boy_Left",        "1"},
+                {"Idle_Up",      "boy_up",          "1"},
+                {"Idle_Down",    "boy_down",        "1"},
+                {"Walk_Right",   "boy_Right",       "8"},
+                {"Walk_Left",    "boy_Left",        "8"},
+                {"Walk_Up",      "boy_up",          "2"},
+                {"Walk_Down",    "boy_down",        "2"},
+                {"Attack_Right", "boy_Fight_Right", "6"},
+                {"Attack_Left",  "boy_Fight_Left",  "6"}
         };
 
         for (String[] data : animData) {
@@ -60,7 +60,7 @@ public class Player {
 
             for (int i = 0; i < frameCount; i++) {
                 String path = basePath + folder + "/" + folder + "_" + i + ".png";
-                
+
                 try {
                     var stream = getClass().getResourceAsStream(path);
                     if (stream != null) {
@@ -83,25 +83,25 @@ public class Player {
         }
 
         if (isLocalPlayer) {
-             if (currentState == State.ATTACKING) {
-             } else if (movingLeft || movingRight || movingUp || movingDown) {
+            if (currentState == State.ATTACKING) {
+            } else if (movingLeft || movingRight || movingUp || movingDown) {
                 currentState = State.WALKING;
-             } else {
+            } else {
                 currentState = State.IDLE;
-             }
+            }
         }
-        
+
         animationTick++;
         if (animationTick > animationSpeed) {
             animationTick = 0;
             currentFrame++;
-            
+
             BufferedImage[] currentAnimation = animations.get(getCurrentAnimationKey());
             if (currentAnimation == null) return;
 
             if (currentFrame >= currentAnimation.length) {
                 if (currentState == State.ATTACKING) {
-                    currentState = State.IDLE; 
+                    currentState = State.IDLE;
                 }
                 currentFrame = 0;
             }
@@ -114,11 +114,11 @@ public class Player {
         g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 
         BufferedImage[] currentAnimation = animations.get(getCurrentAnimationKey());
-        
+
         if (currentAnimation != null && currentFrame < currentAnimation.length && currentAnimation[currentFrame] != null) {
             g2d.drawImage(currentAnimation[currentFrame], x, y, drawWidth, drawHeight, null);
-        } 
-        
+        }
+
         g2d.dispose();
         drawUI(g);
     }
@@ -130,17 +130,17 @@ public class Player {
             case ATTACKING: key = "Attack_"; break;
             default:        key = "Idle_";   break;
         }
-        
+
         String directionKey = facing.toString().substring(0, 1) + facing.toString().substring(1).toLowerCase();
         key += directionKey;
-        
+
         if (!animations.containsKey(key)) {
             String fallbackKey = "Idle_" + directionKey;
             return fallbackKey;
         }
         return key;
     }
-    
+
     public void attack() {
         if (currentState != State.ATTACKING) {
             this.currentState = State.ATTACKING;
@@ -150,18 +150,18 @@ public class Player {
     }
 
     public void syncFromServer(int x, int y, int hp, boolean hasSword, boolean isAlive, boolean isReady, String stateStr, String facingStr) {
-        this.hp = hp; 
-        this.hasSword = hasSword; 
-        this.isAlive = isAlive; 
+        this.hp = hp;
+        this.hasSword = hasSword;
+        this.isAlive = isAlive;
         this.isReady = isReady;
 
         if (!isLocalPlayer) {
             this.targetX = x;
             this.targetY = y;
-            
+
             try {
                 this.facing = Direction.valueOf(facingStr.toUpperCase());
-                
+
                 State receivedState = State.valueOf(stateStr.toUpperCase());
                 if (this.currentState != State.ATTACKING || receivedState != State.WALKING) {
                     this.setState(receivedState);
@@ -180,7 +180,7 @@ public class Player {
             this.animationTick = 0;
         }
     }
-    
+
     public boolean isMoving() {
         return movingLeft || movingRight || movingUp || movingDown;
     }
@@ -215,11 +215,11 @@ public class Player {
         int w = fm.stringWidth(name);
         g.drawString(name, x + (drawWidth - w)/2, y - 15);
     }
-    
+
     public String getFacingDirection() {
         return this.facing.toString();
     }
-    
+
     public boolean isAlive() { return isAlive; }
     public boolean isReady() { return isReady; }
     public void setMovingLeft(boolean v)  { this.movingLeft = v; if(v) this.facing = Direction.LEFT; }
