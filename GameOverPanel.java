@@ -84,7 +84,7 @@ public class GameOverPanel extends JPanel {
                 g2.setFont(new Font("Arial", Font.BOLD, 28));
 
                 // 🥈 2nd
-                if (rankings.size() >= 2) {
+                if (rankings.size() >= 3) {
                     String player2 = rankings.get(1);
                     int xLeft = w / 2 - podiumWidth - podiumSpacing / 2;
                     g2.setColor(new Color(192, 192, 192));
@@ -106,7 +106,7 @@ public class GameOverPanel extends JPanel {
                 }
 
                 // 🥉 3rd
-                if (rankings.size() >= 3) {
+                if (rankings.size() >= 2) {
                     String player3 = rankings.get(2);
                     int xRight = w / 2 + podiumSpacing / 2;
                     g2.setColor(new Color(205, 127, 50));
