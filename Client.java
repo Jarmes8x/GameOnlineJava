@@ -61,7 +61,35 @@ public class Client extends JFrame {
         repaint();
     }
 
+    public void returnToLobby() {
+        if (gamePanel == null) {
+            backToMainMenu();
+            return;
+        }
+        getContentPane().removeAll();
+        add(gamePanel, BorderLayout.CENTER);
+        SwingUtilities.invokeLater(() -> gamePanel.requestFocusInWindow()); 
+        revalidate();
+        repaint();
+    }
+
     public void backToMainMenu() {
+        if (gamePanel != null) {
+            gamePanel.stopTimers();
+        }
+        if (connected && socket != null && !socket.isClosed()) {
+            try {
+                socket.close(); 
+            } catch (IOException e) {
+                System.err.println("Error closing socket: " + e.getMessage());
+            }
+        }
+        if (receiverThread != null && receiverThread.isAlive()) {
+            receiverThread.interrupt();
+        }
+        connected = false;
+        gamePanel = null; 
+
         getContentPane().removeAll();
         mainMenuPanel = new MainMenuPanel(this);
         add(mainMenuPanel, BorderLayout.CENTER);
@@ -76,23 +104,18 @@ public class Client extends JFrame {
 
         new Thread(() -> {
             try {
-                // ✅ ปิด socket เก่าก่อน (ถ้ายังเชื่อมต่ออยู่)
                 if (connected && socket != null && !socket.isClosed()) {
                     try { socket.close(); } catch (IOException ignored) {}
                     connected = false;
                     System.out.println("♻️ Reconnecting to server...");
                 }
 
-                // ✅ เปิดการเชื่อมต่อใหม่เสมอ
                 socket = new Socket(serverIp, 12345);
                 out = new PrintWriter(socket.getOutputStream(), true);
                 in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
                 connected = true;
 
-                // ส่งข้อมูลตัวละคร
                 out.println("SELECT:" + playerName + ":" + characterId);
-
-                // รอ response
                 String response = in.readLine();
 
                 if (response == null) {
@@ -108,7 +131,6 @@ public class Client extends JFrame {
                         receiverThread.interrupt();
                     }
 
-                    // ✅ เริ่ม thread รับข้อความ
                     receiverThread = new Thread(this::receiveMessages);
                     receiverThread.start();
 
@@ -139,13 +161,17 @@ public class Client extends JFrame {
             String line;
             while ((line = in.readLine()) != null) {
                 if (gamePanel != null) {
-                    gamePanel.processServerMessage(line);
+                    final String msg = line; 
+                    SwingUtilities.invokeLater(() -> gamePanel.processServerMessage(msg));
                 }
             }
         } catch (IOException e) {
-            System.err.println("📴 Lost connection: " + e.getMessage());
+            if (connected) { 
+                System.err.println("📴 Lost connection: " + e.getMessage());
+            }
         }
     }
+    // ===========================================
 
     public void sendMessage(String msg) {
         if (out != null && connected) out.println(msg);

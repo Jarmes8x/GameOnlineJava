@@ -6,9 +6,9 @@ import java.util.List;
 import javax.imageio.ImageIO;
 
 public class GameOverPanel extends JPanel {
-    private final List<String> rankings;              // [Winner, 2nd, 3rd, ...]
+    private final List<String> rankings;
     private final Client client;
-    private final Map<String, String> characterMap;   // playerName -> characterId
+    private final Map<String, String> characterMap;
     private final Map<String, BufferedImage> spriteCache = new HashMap<>();
 
     public GameOverPanel(List<String> rankings, Client client, Map<String, String> characterMap) {
@@ -30,7 +30,6 @@ public class GameOverPanel extends JPanel {
         podiumPanel.setPreferredSize(new Dimension(800, 420));
         add(podiumPanel, BorderLayout.CENTER);
 
-        // แสดงอันดับที่เกิน 3 ลงไป (ถ้ามี)
         if (rankings.size() > 3) {
             DefaultListModel<String> model = new DefaultListModel<>();
             for (int i = 3; i < rankings.size(); i++) {
@@ -43,22 +42,41 @@ public class GameOverPanel extends JPanel {
             add(sp, BorderLayout.EAST);
         }
 
-        JButton backButton = new JButton("Back to Main Menu");
-        backButton.setFont(new Font("Arial", Font.BOLD, 20));
-        backButton.setBackground(new Color(100, 149, 237));
-        backButton.setForeground(Color.WHITE);
-        backButton.setFocusPainted(false);
-        backButton.setBorder(BorderFactory.createLineBorder(Color.WHITE, 2));
-        backButton.addActionListener(e -> {
+        // ===== FIXED: สร้าง 2 ปุ่ม =====
+
+        // --- ปุ่มที่ 1: Play Again (Lobby) ---
+        JButton playAgainButton = new JButton("Play Again (Lobby)");
+        playAgainButton.setFont(new Font("Arial", Font.BOLD, 20));
+        playAgainButton.setBackground(new Color(100, 149, 237)); // สีฟ้า
+        playAgainButton.setForeground(Color.WHITE);
+        playAgainButton.setFocusPainted(false);
+        playAgainButton.setBorder(BorderFactory.createLineBorder(Color.WHITE, 2));
+        playAgainButton.addActionListener(e -> {
             rankings.clear();
-            client.backToMainMenu();
+            client.returnToLobby(); // เรียกเมธอดกลับ Lobby (ไม่ตัดการเชื่อมต่อ)
         });
 
+        // --- ปุ่มที่ 2: Back to Main Menu ---
+        JButton mainMenuButton = new JButton("Back to Main Menu");
+        mainMenuButton.setFont(new Font("Arial", Font.BOLD, 20));
+        mainMenuButton.setBackground(new Color(220, 53, 69)); // สีแดง (สื่อถึงการออก)
+        mainMenuButton.setForeground(Color.WHITE);
+        mainMenuButton.setFocusPainted(false);
+        mainMenuButton.setBorder(BorderFactory.createLineBorder(Color.WHITE, 2));
+        mainMenuButton.addActionListener(e -> {
+            rankings.clear();
+            client.backToMainMenu(); // เรียกเมธอดกลับหน้าหลัก (ตัดการเชื่อมต่อ)
+        });
+
+        // --- Panel ด้านล่างสำหรับวางปุ่ม ---
         JPanel bottomPanel = new JPanel();
         bottomPanel.setBackground(Color.BLACK);
-        bottomPanel.add(backButton);
+        bottomPanel.add(playAgainButton); // เพิ่มปุ่มที่ 1
+        bottomPanel.add(mainMenuButton);  // เพิ่มปุ่มที่ 2
         bottomPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 30, 0));
         add(bottomPanel, BorderLayout.SOUTH);
+        
+        // ===================================
     }
 
     private JPanel createPodiumPanel() {
@@ -82,12 +100,10 @@ public class GameOverPanel extends JPanel {
 
                 g2.setFont(new Font("Arial", Font.BOLD, 28));
 
-                // 🥇🥈🥉 แสดง podium สูงสุด 3 คนเท่านั้น
                 int podiumCount = Math.min(rankings.size(), 3);
 
                 for (int i = 0; i < podiumCount; i++) {
                     String player = rankings.get(i);
-
                     int x, height;
                     Color color;
 
@@ -117,13 +133,11 @@ public class GameOverPanel extends JPanel {
                     drawCenteredString(g2, player, x + podiumWidth / 2, baseY - height - 100);
                 }
 
-                // ถ้าไม่มีข้อมูล
                 if (rankings.isEmpty()) {
                     g2.setColor(Color.LIGHT_GRAY);
                     g2.setFont(new Font("Arial", Font.PLAIN, 22));
                     drawCenteredString(g2, "No results to display", w / 2, h / 2);
                 }
-
                 g2.dispose();
             }
         };
@@ -135,7 +149,7 @@ public class GameOverPanel extends JPanel {
 
         if (sprite == null) {
             try {
-                String path = "/assets/" + charId + "/boy_down/boy_down_0.png";  // idle frame
+                String path = "/assets/" + charId + "/boy_down/boy_down_0.png";
                 var stream = getClass().getResourceAsStream(path);
                 if (stream != null) {
                     sprite = ImageIO.read(stream);

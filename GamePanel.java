@@ -25,7 +25,7 @@ public class GamePanel extends JPanel implements KeyListener {
     private boolean gameOver = false;
     private boolean isSpectator = false;
     private final List<String> rankings = new ArrayList<>();
-    private final Map<String, String> characterMap = new HashMap<>(); // playerName -> characterId
+    private final Map<String, String> characterMap = new HashMap<>(); 
     private JButton readyButton;
     private final List<Point> graves = new ArrayList<>();
     private Image graveImage;
@@ -43,7 +43,6 @@ public class GamePanel extends JPanel implements KeyListener {
 
         addKeyListener(this);
 
-        // ✅ auto focus ถ้าถูกแสดงบนจอ
         addHierarchyListener(e -> {
             if (isShowing()) {
                 requestFocusInWindow();
@@ -64,16 +63,21 @@ public class GamePanel extends JPanel implements KeyListener {
         readyButton.setBounds(325, 500, 150, 40);
         readyButton.setFont(new Font("Arial", Font.BOLD, 20));
         readyButton.setFocusable(false);
+        
         readyButton.addActionListener(e -> {
-            if (client != null) client.sendMessage("READY");
-            requestFocusInWindow(); // ✅ หลังจากกด ปุ่ม focus กลับมาที่เกม
+            if (client != null) {
+                client.sendMessage("READY");
+                readyButton.setEnabled(false); 
+                readyButton.setText("Waiting...");
+            }
+            requestFocusInWindow(); 
         });
         add(readyButton);
 
         addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
-                requestFocusInWindow(); // ✅ คลิกจอ focus กลับมาที่ panel
+                requestFocusInWindow(); 
                 if (gameStarted && !gameOver && !isSpectator && localPlayer != null && localPlayer.hasSword()) {
                     if (client != null) client.sendMessage("ATTACK");
                     localPlayer.attack();
@@ -98,10 +102,15 @@ public class GamePanel extends JPanel implements KeyListener {
         backButton = new JButton("← Back");
         backButton.setBounds(10, 10, 100, 35);
         backButton.addActionListener(e -> {
-            gameTimer.stop();
-            networkTimer.stop();
             client.backToMainMenu();
         });
+        add(backButton); 
+    }
+
+    public void stopTimers() {
+        if (gameTimer != null) gameTimer.stop();
+        if (networkTimer != null) networkTimer.stop();
+        System.out.println("GamePanel timers stopped.");
     }
 
     public void setLocalPlayer(String name, String spritePath) {
@@ -111,15 +120,8 @@ public class GamePanel extends JPanel implements KeyListener {
     }
 
     private void updateLocalPlayerMovement() {
-        if (localPlayer == null) {
-            System.out.println("⚠ localPlayer == null (ไม่พบผู้เล่นควบคุม)");
-            return;
-        }
-
-        if (!gameStarted) {
-            System.out.println("⚠ เกมยังไม่เริ่ม (gameStarted=false)");
-            return;
-        }
+        if (localPlayer == null) return;
+        if (!gameStarted) return;
 
         if (localPlayer != null && gameStarted && !gameOver && !isSpectator) {
             localPlayer.updateMovement(getWidth(), getHeight());
@@ -165,7 +167,7 @@ public class GamePanel extends JPanel implements KeyListener {
                 Set<String> activePlayerNames = new HashSet<>();
                 for (int i = 1; i < playerTokens.length; i++) {
                     String[] pData = playerTokens[i].split(",");
-                    if (pData.length < 10) continue; // guard
+                    if (pData.length < 10) continue; 
 
                     String name = pData[0];
                     activePlayerNames.add(name);
@@ -190,32 +192,37 @@ public class GamePanel extends JPanel implements KeyListener {
                     );
                 }
                 allPlayers.keySet().retainAll(activePlayerNames);
-                repaint();
+
+                if (localPlayer != null) {
+                    if (localPlayer.isReady()) {
+                        readyButton.setText("CANCEL");
+                        readyButton.setBackground(Color.ORANGE);
+                    } else {
+                        readyButton.setText("READY");
+                        readyButton.setBackground(Color.CYAN);
+                    }
+                    readyButton.setEnabled(true); 
+                }
+
+                repaint(); 
 
                 if (stateParts.length > 1 && stateParts[1].startsWith("SWORDS")) {
                     String[] swordTokens = stateParts[1].split(":");
                     int swordCount = swordTokens.length - 1;
 
-                    // ถ้ายังไม่มีให้สร้างครั้งเดียว
                     while (swords.size() < swordCount) {
-                        swords.add(new Sword(0, 0)); // placeholder
+                        swords.add(new Sword(0, 0)); 
                     }
-
-                    // อัปเดตค่าจาก server
                     for (int i = 1; i <= swordCount; i++) {
                         String[] sData = swordTokens[i].split(",");
                         if (sData.length < 3) continue;
-
                         int x = Integer.parseInt(sData[0]);
                         int y = Integer.parseInt(sData[1]);
                         boolean pickedUp = Boolean.parseBoolean(sData[2]);
-
                         Sword sword = swords.get(i - 1);
                         sword.setPosition(x, y);
                         sword.setPickedUp(pickedUp);
                     }
-
-                    // ถ้ามีเกิน (server ลดจำนวนดาบ)
                     while (swords.size() > swordCount) {
                         swords.remove(swords.size() - 1);
                     }
@@ -288,19 +295,11 @@ public class GamePanel extends JPanel implements KeyListener {
         int yPos = 180;
         g.setFont(new Font("Arial", Font.PLAIN, 20));
         if (localPlayer != null && allPlayers.get(localPlayer.getName()) != null) {
-            for (Player p : allPlayers.values()) {
+            for (Player p : allPlayers.values()) { 
                 String status = p.isReady() ? " [READY]" : " [Not Ready]";
                 g.setColor(p.isReady() ? Color.GREEN : Color.YELLOW);
                 g.drawString(p.getName() + status, 200, yPos);
                 yPos += 40;
-            }
-
-            if (localPlayer.isReady()) {
-                readyButton.setText("CANCEL");
-                readyButton.setBackground(Color.ORANGE);
-            } else {
-                readyButton.setText("READY");
-                readyButton.setBackground(Color.CYAN);
             }
         }
         readyButton.setVisible(true);
@@ -308,7 +307,6 @@ public class GamePanel extends JPanel implements KeyListener {
     }
 
     @Override public void keyPressed(KeyEvent e) {
-        System.out.println("🔹 Key pressed: " + e.getKeyChar());
         if (localPlayer == null || !gameStarted || gameOver || isSpectator) return;
         switch (e.getKeyCode()) {
             case KeyEvent.VK_A, KeyEvent.VK_LEFT -> localPlayer.setMovingLeft(true);
