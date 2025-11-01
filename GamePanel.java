@@ -187,8 +187,8 @@ public class GamePanel extends JPanel implements KeyListener {
                             Boolean.parseBoolean(pData[4]),
                             Boolean.parseBoolean(pData[6]),
                             Boolean.parseBoolean(pData[7]),
-                            pData[8], // actionState
-                            pData[9]  // facingDirection
+                            pData[8],
+                            pData[9]
                     );
                 }
                 allPlayers.keySet().retainAll(activePlayerNames);

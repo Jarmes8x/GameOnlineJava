@@ -42,9 +42,6 @@ public class GameOverPanel extends JPanel {
             add(sp, BorderLayout.EAST);
         }
 
-        // ===== FIXED: สร้าง 2 ปุ่ม =====
-
-        // --- ปุ่มที่ 1: Play Again (Lobby) ---
         JButton playAgainButton = new JButton("Play Again (Lobby)");
         playAgainButton.setFont(new Font("Arial", Font.BOLD, 20));
         playAgainButton.setBackground(new Color(100, 149, 237)); // สีฟ้า
@@ -53,10 +50,9 @@ public class GameOverPanel extends JPanel {
         playAgainButton.setBorder(BorderFactory.createLineBorder(Color.WHITE, 2));
         playAgainButton.addActionListener(e -> {
             rankings.clear();
-            client.returnToLobby(); // เรียกเมธอดกลับ Lobby (ไม่ตัดการเชื่อมต่อ)
+            client.returnToLobby();
         });
 
-        // --- ปุ่มที่ 2: Back to Main Menu ---
         JButton mainMenuButton = new JButton("Back to Main Menu");
         mainMenuButton.setFont(new Font("Arial", Font.BOLD, 20));
         mainMenuButton.setBackground(new Color(220, 53, 69)); // สีแดง (สื่อถึงการออก)
@@ -65,18 +61,16 @@ public class GameOverPanel extends JPanel {
         mainMenuButton.setBorder(BorderFactory.createLineBorder(Color.WHITE, 2));
         mainMenuButton.addActionListener(e -> {
             rankings.clear();
-            client.backToMainMenu(); // เรียกเมธอดกลับหน้าหลัก (ตัดการเชื่อมต่อ)
+            client.backToMainMenu();
         });
 
-        // --- Panel ด้านล่างสำหรับวางปุ่ม ---
         JPanel bottomPanel = new JPanel();
         bottomPanel.setBackground(Color.BLACK);
-        bottomPanel.add(playAgainButton); // เพิ่มปุ่มที่ 1
-        bottomPanel.add(mainMenuButton);  // เพิ่มปุ่มที่ 2
+        bottomPanel.add(playAgainButton);
+        bottomPanel.add(mainMenuButton);
         bottomPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 30, 0));
         add(bottomPanel, BorderLayout.SOUTH);
-        
-        // ===================================
+
     }
 
     private JPanel createPodiumPanel() {
@@ -108,17 +102,17 @@ public class GameOverPanel extends JPanel {
                     Color color;
 
                     switch (i) {
-                        case 0 -> { // 🥇 Center
+                        case 0 -> {
                             x = w / 2 - podiumWidth / 2;
                             height = 180;
                             color = new Color(255, 215, 0);
                         }
-                        case 1 -> { // 🥈 Left
+                        case 1 -> {
                             x = w / 2 - podiumWidth - podiumSpacing / 2;
                             height = 120;
                             color = new Color(192, 192, 192);
                         }
-                        case 2 -> { // 🥉 Right
+                        case 2 -> {
                             x = w / 2 + podiumSpacing / 2;
                             height = 90;
                             color = new Color(205, 127, 50);
@@ -155,10 +149,10 @@ public class GameOverPanel extends JPanel {
                     sprite = ImageIO.read(stream);
                     spriteCache.put(charId, sprite);
                 } else {
-                    System.err.println("❌ Sprite not found: " + path + " for " + playerName);
+                    System.err.println(" Sprite not found: " + path + " for " + playerName);
                 }
             } catch (Exception e) {
-                System.err.println("❌ Error loading sprite for " + playerName + " (" + charId + ")");
+                System.err.println(" Error loading sprite for " + playerName + " (" + charId + ")");
             }
         }
 
