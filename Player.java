@@ -67,7 +67,7 @@ public class Player {
                         frames[i] = ImageIO.read(stream);
                     }
                 } catch (Exception e) {
-                    System.err.println("❌ Error loading sprite: " + path);
+                    System.err.println(" Error loading sprite: " + path);
                 }
             }
             animations.put(animName, frames);

@@ -88,7 +88,6 @@ public class Server {
 
                 if (gameStarted) {
                     out.println("ERROR:GAME_ALREADY_STARTED");
-                    System.out.println("REJECT: " + parts[1] + " tried to join after game started.");
                     socket.close();
                     return;
                 }
@@ -102,7 +101,6 @@ public class Server {
                 int sx = 120 + r.nextInt(520);
                 int sy = 320 + r.nextInt(120);
                 players.put(playerName, new PlayerState(sx, sy, 100, false, true, characterId));
-                System.out.println("JOIN: " + playerName + " as " + characterId + " (" + players.size() + ")");
 
                 String msg;
                 while ((msg = in.readLine()) != null) {
@@ -112,7 +110,6 @@ public class Server {
             } finally {
                 if (playerName != null) {
                     players.remove(playerName);
-                    System.out.println("LEAVE: " + playerName + " (" + players.size() + ")");
                 }
                 clientWriters.remove(out);
                 try { socket.close(); } catch (IOException ignored) {}
@@ -120,7 +117,6 @@ public class Server {
         }
     }
     private static synchronized void resetGame() {
-        System.out.println("🔁 Resetting game state for next round...");
         gameStarted = false;
         PlayerState.deathOrder.clear();
         graves.clear();
@@ -130,10 +126,9 @@ public class Server {
             p.hp = 100;
             p.isAlive = true;
             p.hasSword = false;
-            p.isReady = false; // ⬅️ นี่คือตัวรีเซ็ตสถานะ READY
+            p.isReady = false;
             p.actionState = "IDLE";
             p.facingDirection = "RIGHT";
-            // (เราจะไม่รีเซ็ต x,y ที่นี่ ปล่อยให้ Lobby คงตำแหน่งเดิม)
         }
     }
 
@@ -167,7 +162,6 @@ public class Server {
         } else if (action.equals("READY")) {
             if (!gameStarted) {
                 p.isReady = !p.isReady;
-                System.out.println("STATUS: " + name + " is now " + (p.isReady ? "Ready" : "Not Ready"));
             }
         } else if (action.startsWith("PICKUP_SWORD:")) {
             if (!p.isAlive || !gameStarted) return;
@@ -247,11 +241,16 @@ public class Server {
         return newName;
     }
 
-    // ===== FIXED (นี่คือตรรกะที่แก้ไขแล้ว) =====
     private static synchronized void checkGameStart() {
         if (gameStarted || players.size() < REQUIRED_PLAYERS) return;
 
-        boolean allReady = players.values().stream().allMatch(p -> p.isReady);
+        boolean allReady = true;
+        for (PlayerState p : players.values()) {
+            if (!p.isReady) {
+                allReady = false;
+                break;
+            }
+        }
 
         if (allReady) {
             gameStarted = true;
@@ -265,7 +264,6 @@ public class Server {
                 p.isAlive = true;
                 p.hasSword = false;
 
-                // 🎯 บังคับสุ่มตำแหน่งใหม่ให้ทุกคน
                 p.x = 120 + r.nextInt(520); 
                 p.y = 320 + r.nextInt(120);
             }
@@ -278,7 +276,6 @@ public class Server {
             }
 
             broadcast("START_GAME");
-            System.out.println("🚀 GAME STARTED with " + players.size() + " players");
         }
     }
 
@@ -314,7 +311,7 @@ public class Server {
     }
 
     private static void checkWinner() {
-        if (!gameStarted) return; // เพิ่มการป้องกัน
+        if (!gameStarted) return;
 
         List<String> alivePlayers = players.entrySet().stream()
                 .filter(e -> e.getValue().isAlive)
@@ -354,9 +351,6 @@ public class Server {
 
             String msg = "WINNER:" + winnerName + ":" + String.join(",", rankingList);
             broadcast(msg);
-
-            System.out.println("🏆 GAME OVER — WINNER: " + winnerName);
-            System.out.println("Ranking: " + rankingList);
 
             resetGame();
         }

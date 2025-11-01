@@ -46,7 +46,7 @@ public class GamePanel extends JPanel implements KeyListener {
         addHierarchyListener(e -> {
             if (isShowing()) {
                 requestFocusInWindow();
-                System.out.println("🎯 Focus requested on GamePanel");
+                System.out.println(" Focus requested on GamePanel");
             }
         });
 
