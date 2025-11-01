@@ -313,10 +313,14 @@ public class Server {
     private static void checkWinner() {
         if (!gameStarted) return;
 
-        List<String> alivePlayers = players.entrySet().stream()
-                .filter(e -> e.getValue().isAlive)
-                .map(Map.Entry::getKey)
-                .toList();
+        List<String> alivePlayers = new ArrayList<>();
+
+        for (Map.Entry<String, PlayerState> entry : players.entrySet()) {
+            PlayerState p = entry.getValue();
+            if (p.isAlive) {
+                alivePlayers.add(entry.getKey());
+            }
+        }
 
         boolean isWinnerFound = alivePlayers.size() <= 1;
         boolean notEnoughPlayers = !isWinnerFound && (players.size() < REQUIRED_PLAYERS);
