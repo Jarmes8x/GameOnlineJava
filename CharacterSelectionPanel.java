@@ -18,13 +18,15 @@ CharacterSelectionPanel extends JPanel {
         titleLabel.setForeground(Color.WHITE);
         add(titleLabel, BorderLayout.NORTH);
 
-        JPanel grid = new JPanel(new GridLayout(1, 3, 20, 20));
+        JPanel grid = new JPanel(new GridLayout(1, 5, 12, 12));
         grid.setOpaque(false);
-        grid.setBorder(BorderFactory.createEmptyBorder(80, 80, 50, 80));
+        grid.setBorder(BorderFactory.createEmptyBorder(80, 20, 50, 20));
 
         grid.add(createButton("Character 1", "/assets/boy1/preview.png", "boy1"));
         grid.add(createButton("Character 2", "/assets/boy2/preview.png", "boy2"));
         grid.add(createButton("Character 3", "/assets/boy3/preview.png", "boy3"));
+        grid.add(createButton("Character 4", "/assets/boy4/preview.png", "boy4"));
+        grid.add(createButton("Character 5", "/assets/boy5/preview.png", "boy5"));
 
         add(grid, BorderLayout.CENTER);
 
@@ -43,7 +45,7 @@ CharacterSelectionPanel extends JPanel {
         try {
             var url = getClass().getResource(path);
             if (url != null) {
-                icon = new ImageIcon(new ImageIcon(url).getImage().getScaledInstance(128, 128, Image.SCALE_SMOOTH));
+                icon = new ImageIcon(new ImageIcon(url).getImage().getScaledInstance(96, 96, Image.SCALE_SMOOTH));
             }
         } catch (Exception ignored) {}
 
