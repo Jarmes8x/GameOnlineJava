@@ -33,7 +33,6 @@ public class Client extends JFrame {
         setVisible(true);
     }
 
-    // === UI Navigation ===
     public void showCharacterSelection(String name) {
         this.playerName = name;
         getContentPane().removeAll();
@@ -97,7 +96,6 @@ public class Client extends JFrame {
         repaint();
     }
 
-    // === Connection Handling ===
     public void attemptLogin(String name, String characterId) {
         this.playerName = name;
         this.characterId = characterId;
@@ -107,7 +105,6 @@ public class Client extends JFrame {
                 if (connected && socket != null && !socket.isClosed()) {
                     try { socket.close(); } catch (IOException ignored) {}
                     connected = false;
-                    System.out.println("♻️ Reconnecting to server...");
                 }
 
                 socket = new Socket(serverIp, 12345);
@@ -125,7 +122,7 @@ public class Client extends JFrame {
 
                 if (response.startsWith("ASSIGNED_NAME:")) {
                     playerName = response.substring("ASSIGNED_NAME:".length());
-                    System.out.println("✅ Joined as " + playerName);
+                    System.out.println("Joined as " + playerName);
 
                     if (receiverThread != null && receiverThread.isAlive()) {
                         receiverThread.interrupt();
@@ -147,7 +144,7 @@ public class Client extends JFrame {
                 }
 
             } catch (IOException e) {
-                System.err.println("❌ Failed to connect: " + e.getMessage());
+                System.err.println("Failed to connect: " + e.getMessage());
                 JOptionPane.showMessageDialog(this,
                         "Unable to connect to server: " + e.getMessage(),
                         "Connection Error", JOptionPane.ERROR_MESSAGE);
@@ -166,12 +163,11 @@ public class Client extends JFrame {
                 }
             }
         } catch (IOException e) {
-            if (connected) { 
-                System.err.println("📴 Lost connection: " + e.getMessage());
+            if (connected) {
+                System.err.println(" Lost connection: " + e.getMessage());
             }
         }
     }
-    // ===========================================
 
     public void sendMessage(String msg) {
         if (out != null && connected) out.println(msg);

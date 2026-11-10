@@ -6,7 +6,6 @@ public class GameClient {
             JFrame frame = new JFrame("PvP Game Example");
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
-            // ใช้ GamePanel เป็นหน้าหลัก
             GamePanel panel = new GamePanel();
             frame.add(panel);
             frame.pack();
